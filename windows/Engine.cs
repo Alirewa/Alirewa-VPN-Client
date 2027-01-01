@@ -103,7 +103,7 @@ namespace Alirewa
             var p = Run(config, "probe-" + Guid.NewGuid().ToString("N") + ".json");
             try
             {
-                if (!Listening(ports[0], 8000, p)) return ports.Select(_ => -1).ToArray();
+                if (!Listening(ports[0], 8000, p)) return ports.Select(_ => p.HasExited ? -2 : -1).ToArray(); // -2: the core refused one of them
                 return Task.WhenAll(ports.Select(x => Task.Run(() => Net.Time(x, url, timeout)))).Result;
             }
             finally

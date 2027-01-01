@@ -15,7 +15,7 @@ const REPO = 'https://github.com/Alirewa/Alirewa-VPN-Client';
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 // Everything kept on this device. Nothing of it is sent anywhere but to the services it belongs to.
-let S = { v: 1, lang: 'fa', theme: 'dark', source: 'plan', plan: null, pick: { plan: 'auto', configs: 'auto' }, clean: [], configs: [], subs: [], warp: null, warpVia: true, moz: null, mozIn: false, places: null, place: 'REC', ms: {}, set: {} };
+let S = { v: 1, lang: 'fa', theme: 'dark', source: 'plan', plan: null, pick: { plan: 'auto', configs: 'auto', free: 'auto' }, free: { at: 0, items: [] }, clean: [], configs: [], subs: [], warp: null, warpVia: true, moz: null, mozIn: false, places: null, place: 'REC', ms: {}, set: {} };
 let info = { platform: 'windows', version: '0.0.0' }, tab = 'home', phase = 'off', note = '', since = 0, live = null, speed = { up: 0, down: 0 }, busy = '', found = null, ports = null, running = [], log = null, news = null, tick = 0, turn = 0;
 const L = (fa, en) => S.lang === 'fa' ? fa : en;
 const set = () => ({ ...Core.SETTINGS, ...(phone() && { mode: 'tun' }), ...S.set });
@@ -45,10 +45,11 @@ const planAll = () => S.plan?.data ? Core.planServers(S.plan.data).flatMap(s => 
   return [s, ...(site && S.clean.length && !S.plan.hosts.some(h => h.host.split(':')[0] === Core.addressOf(s.outbound) && h.ip) ? S.clean.map((ip, i) => ({ ...s, id: `${s.id}@${i}`, name: `${s.name} ${ip}`, outbound: Core.withAddress(s.outbound, ip) })) : [])];
 }) : [];
 const configAll = () => S.configs.map(c => ({ ...c, ...(Core.parseMany(c.text)[0] || {}), name: c.name, id: c.id })).filter(c => c.outbound);
-const list = (src = S.source) => src === 'plan' ? planAll() : src === 'configs' ? configAll() : [];
-const chosen = src => { const all = list(src), one = all.find(x => x.id === S.pick[src]); return one ? [one] : (src === 'plan' ? Core.narrow(all, set().way, set().road) : all).slice(0, 40); };
+const freeAll = () => S.free.items.map((x, i) => ({ ...(Core.parseLink(x.text) || {}), id: x.id, kind: x.kind, name: L(`رایگان ${num(i + 1)}`, `Free ${i + 1}`) })).filter(x => x.outbound);
+const list = (src = S.source) => src === 'plan' ? planAll() : src === 'configs' ? configAll() : src === 'free' ? freeAll() : [];
+const chosen = src => { const all = list(src), one = all.find(x => x.id === S.pick[src]); return one ? [one] : (src === 'plan' ? Core.narrow(all, set().way, set().road) : all).slice(0, src === 'free' ? 15 : 40); };
 const ended = () => S.plan?.data && !S.plan.data.active;
-const ready = () => S.source === 'plan' ? !!S.plan && !ended() : S.source === 'warp' ? true : S.source === 'mozilla' ? !!S.moz : S.configs.length > 0;
+const ready = () => S.source === 'plan' ? !!S.plan && !ended() : ['warp', 'free'].includes(S.source) ? true : S.source === 'mozilla' ? !!S.moz : S.configs.length > 0;
 function carrier() { // the one server of the plan that WARP or Mozilla travels in
   const all = chosen('plan');
   if (!all.length || ended()) throw Object.assign(new Error(), { code: 'noplan' });
@@ -104,6 +105,35 @@ async function addConfigs(text) {
   toast(L(`${num(fresh.length)} کانفیگ اضافه شد`, `${fresh.length} configs added`));
 }
 
+// Downloads the free list and keeps the 50 that answer on this very network. Those that worked last time are tried first.
+let hunt = null;
+async function findFree(want = 50) {
+  if (hunt) return hunt.done;
+  const mine = hunt = { stop: false, tried: 0, all: 0 }, old = S.free.items.map(x => ({ ...x, outbound: Core.parseLink(x.text)?.outbound })).filter(x => x.outbound);
+  mine.done = (async () => {
+    draw();
+    try {
+      const fresh = await Core.freeList(N), have = new Set(old.map(x => x.text)), all = [...old, ...fresh.filter(x => !have.has(x.text))];
+      let items = []; mine.all = all.length;
+      await Core.freeTest(N, all, { want, size: phone() ? 40 : 80, stopped: () => mine.stop, found: (some, tried) => {
+        if (tried) mine.tried = tried;
+        if (some.length) {
+          items = [...items, ...some].sort((a, b) => a.ms - b.ms).slice(0, 50);
+          S.free = { at: Date.now(), items: items.map(({ text, kind }) => ({ id: 'free:' + text, text, kind })) };
+          for (const x of some) S.ms['free:' + x.text] = x.ms;
+          if (!S.free.items.some(x => x.id === S.pick.free)) S.pick.free = 'auto';
+        }
+        if (!document.querySelector('#main form')) draw(); // never under somebody's typing
+      } });
+      const keep = new Set(S.free.items.map(x => x.id)); for (const id of Object.keys(S.ms)) if (id.startsWith('free:') && !keep.has(id)) delete S.ms[id];
+      if (!items.length && !mine.stop) throw Object.assign(new Error(), { code: 'nofree' });
+      save();
+    } finally { hunt = null; draw(); }
+  })();
+  return mine.done;
+}
+WHY.nofree = () => L('هیچ کانفیگ رایگانی روی این اینترنت پاسخ نداد. کمی بعد دوباره امتحان کنید.', 'No free config answered on this network. Try again later.');
+
 /* ---------- connect ---------- */
 
 async function connect() {
@@ -117,6 +147,11 @@ async function connect() {
     ports = { proxy: phone() && !s.lan ? free[0] : s.port, metrics: free[1], moz: free[2], shim: free[3] };
     if (src === 'plan' && S.plan && Date.now() - S.plan.at > 60000) await Promise.race([refreshPlan(true), new Promise(r => setTimeout(r, 4000))]);
     if (src === 'plan' && ended()) throw Object.assign(new Error(), { code: 'ended' });
+    if (src === 'free') { // old ones die fast, so look again after an hour; a few are enough to start
+      if (hunt) hunt.stop = true;
+      if (!S.free.items.length || Date.now() - S.free.at > 36e5) { if (hunt) await hunt.done.catch(() => {}); if (mine !== turn) return; await findFree(3).catch(e => { if (!S.free.items.length) throw e; }); }
+      if (mine !== turn) return;
+    }
     let moz = null, base = inside ? carrier() : null;
     if (src === 'warp') {
       if (!S.warp) { S.warp = await Core.warpRegister(N); save(); }
@@ -146,9 +181,10 @@ async function connect() {
     S.last = { source: src, ports, names: running.map(x => ({ through: !!x.through, id: x.id, name: x.name, country: x.country, via: x.via })) }; save();
     since = Date.now(); live = null; speed = { up: 0, down: 0 };
     watch();
+    if (src === 'free' && mode !== 'tun' && S.free.items.length < 20) findFree().catch(() => {}); // the rest, for the next time
   } catch (e) { if (mine === turn) { phase = 'off'; note = why(e); draw(); } }
 }
-async function disconnect() { turn++; clearTimeout(tick); phase = 'off'; live = null; note = ''; draw(); await N.stop().catch(() => {}); if (S.source === 'plan') refreshPlan(true); }
+async function disconnect() { turn++; if (hunt) hunt.stop = true; clearTimeout(tick); phase = 'off'; live = null; note = ''; draw(); await N.stop().catch(() => {}); if (S.source === 'plan') refreshPlan(true); }
 
 async function watch() {
   if (phase === 'starting' && !since) return; // the core is still opening
@@ -200,7 +236,7 @@ async function scan() {
 
 /* ---------- screens ---------- */
 
-const SOURCES = { plan: () => L('اشتراک من', 'My plan'), warp: () => 'WARP', mozilla: () => 'Mozilla', configs: () => L('کانفیگ‌ها', 'Configs') };
+const SOURCES = { plan: () => L('اشتراک من', 'My plan'), warp: () => 'WARP', mozilla: () => 'Mozilla', free: () => L('رایگان', 'Free'), configs: () => L('کانفیگ‌ها', 'Configs') };
 const title = () => S.source === 'plan' ? S.plan?.data?.name || '' : SOURCES[S.source]();
 const place = () => { const x = phase === 'off' ? chosen(S.source)[0] : running[live?.best || 0]; return S.source === 'mozilla' ? S.place : S.source === 'plan' && (phase !== 'off' || S.pick.plan !== 'auto') ? x?.country : ''; };
 const sw = (on, act, label, off = false) => `<button type="button" class="switch" role="switch" aria-checked="${!!on}" data-act="${act}" aria-label="${esc(label)}" ${off ? 'disabled' : ''}></button>`;
@@ -213,6 +249,7 @@ const sub = (text, body) => `<div class="page"><header class="top"><button type=
 
 function sayText() {
   if (note) return [L('وصل نشد', 'Not connected'), `<span class="error">${esc(note)}</span>`];
+  if (phase === 'starting' && hunt) return [L('جست‌وجوی کانفیگ سالم', 'Looking for a working config'), hunt.all ? L(`${num(hunt.tried)} از ${num(hunt.all)} مورد تست شد`, `${hunt.tried} of ${hunt.all} tried`) : L('در حال دریافت فهرست', 'Loading the list')];
   if (phase === 'starting') return [L('در حال اتصال', 'Connecting'), L('چند ثانیه صبر کنید', 'This takes a few seconds')];
   if (phase === 'bad') return [L('هیچ سروری پاسخ نمی‌دهد', 'No server answers'), L('برنامه دوباره امتحان می‌کند. می‌توانید سرور دیگری را هم انتخاب کنید.', 'It keeps trying. You can also choose another server.')];
   if (phase === 'on') { const ms = live?.ways[live.best]; return [L('متصل', 'Connected'), ms > 0 ? `<bdi class="pill num">${icon('auto')}${ms} ms</bdi>` : '']; }
@@ -249,6 +286,7 @@ function usageCard() {
   const tile = (pic, about, name, more = '') => `<button type="button" class="tile" data-act="tab" data-tab="accounts">${pic}<span class="grow"><span class="small">${about}</span><strong class="num">${name}</strong>${more ? `<span class="small num">${more}</span>` : ''}</span>${icon('next', 'turn')}</button>`, disc = k => `<span class="disc">${icon(k)}</span>`;
   if (S.source === 'warp') return tile(disc('cloud'), L('روش اتصال', 'Connect with'), 'WARP', phase === 'on' && running[live?.best]?.through ? L('از داخل اشتراک شما', 'Inside your plan') : L('رایگان و بدون سقف حجم', 'Free, no data limit'));
   if (S.source === 'mozilla') return S.moz?.quota ? tile(ring(S.moz.left / S.moz.quota), L('حجم باقی‌مانده', 'Data left'), size(S.moz.left), L(`از ${size(S.moz.quota)} این ماه`, `of ${size(S.moz.quota)} this month`)) : tile(disc('user'), L('روش اتصال', 'Connect with'), 'Mozilla');
+  if (S.source === 'free') return tile(disc('globe'), L('روش اتصال', 'Connect with'), L('کانفیگ رایگان', 'Free configs'), S.free.items.length ? L(`${num(S.free.items.length)} مورد سالم`, `${S.free.items.length} working`) : L('با اتصال، خودکار پیدا می‌شود', 'Found when you connect'));
   if (S.source === 'configs') return tile(disc('file'), L('روش اتصال', 'Connect with'), SOURCES.configs(), L(`${num(S.configs.length)} کانفیگ`, `${S.configs.length} ${S.configs.length === 1 ? "config" : "configs"}`));
   const d = S.plan.data, left = Core.planLeft(d), days = left.days === null ? L('بدون تاریخ پایان', 'no end date') : L(`${num(left.days)} روز باقی‌مانده`, `${left.days} ${left.days === 1 ? 'day' : 'days'} left`);
   return left.data === null ? tile(disc('user'), L('حجم باقی‌مانده', 'Data left'), L('نامحدود', 'Unlimited'), days) : tile(ring(1 - left.part), L('حجم باقی‌مانده', 'Data left'), size(left.data), L(`از ${size(d.quota)}، ${days}`, `of ${size(d.quota)}, ${days}`));
@@ -286,6 +324,13 @@ function mozCard() {
   return `<section class="card">${m.quota ? `<progress max="${m.quota}" value="${m.quota - m.left}" aria-label="${L('حجم مصرف‌شده', 'Data used')}"></progress><div class="figures num"><div><b>${size(m.left)}</b><span class="small">${L('مانده از این ماه', 'left this month')}</span></div></div>` : `<p class="note">${L('وارد شده‌اید. بعد از اولین اتصال، حجم باقی‌مانده اینجا نمایش داده می‌شود.', 'Signed in. What is left this month shows after the first connection.')}</p>`}</section>
   <section class="card list">${insideRow('moz-inside', S.mozIn)}<button type="button" class="row" data-act="ask" data-what="moz-off"><span class="grow bad">${L('خروج از موزیلا', 'Sign out of Mozilla')}</span>${icon('out')}</button></section>`;
 }
+function freeCard() {
+  const n = S.free.items.length, ago = Math.round((Date.now() - S.free.at) / 6e4);
+  return `<section class="card"><p class="note">${hunt ? hunt.all ? L(`${num(hunt.tried)} از ${num(hunt.all)} مورد تست شد، ${num(n)} مورد سالم است.`, `${hunt.tried} of ${hunt.all} tried, ${n} working.`) : L('در حال دریافت فهرست', 'Loading the list') : n ? L(`${num(n)} کانفیگ سالم، آخرین تست ${ago < 1 ? 'همین حالا' : ago < 60 ? `${num(ago)} دقیقه پیش` : `${num(Math.round(ago / 60))} ساعت پیش`}`, `${n} working, tested ${ago < 1 ? 'just now' : ago < 60 ? `${ago} min ago` : `${Math.round(ago / 60)} h ago`}`) : L('برنامه فهرست عمومی را دریافت می‌کند، آن را روی اینترنت شما تست می‌کند و تا ۵۰ کانفیگ سالم نگه می‌دارد.', 'The app loads a public list, tests it on your own network and keeps up to 50 that work.')}</p>
+    ${hunt?.all ? `<progress max="${hunt.all}" value="${hunt.tried}" aria-label="${L('پیشرفت تست', 'Test progress')}"></progress>` : ''}
+    <button type="button" class="btn btn--quiet" data-act="${hunt ? 'free-stop' : 'free-find'}">${icon('refresh', hunt ? 'spin' : '')}${hunt ? L('توقف', 'Stop') : n ? L('دریافت و تست دوباره', 'Load and test again') : L('پیدا کردن کانفیگ سالم', 'Find working configs')}</button>
+    <p class="small">${L('این سرورها متعلق به افراد ناشناس است. برای بانک و رمزهای مهم، از اشتراک خودتان استفاده کنید.', 'Strangers run these servers. For banking and important passwords, use your own plan.')}</p></section>`;
+}
 const WAYS = {
   reality: () => L('شبیه باز کردن یک سایت معروف', 'Looks like a visit to a well-known site'), xreality: () => L('همان ظاهر، با درخواست‌های کوتاه', 'The same look, in short requests'),
   xhttp: () => L('درخواست‌های معمولی وب', 'Ordinary web requests'), ws: () => L('از پشت کلودفلر هم رد می‌شود', 'Also passes through Cloudflare'),
@@ -300,22 +345,23 @@ const SCREENS = {
     const moz = S.source === 'mozilla', all = list(), auto = S.pick[S.source] === 'auto' || !all.some(x => x.id === S.pick[S.source]), site = all.some(x => Core.webHost(x.outbound));
     const row = (id, on, pic, name, about, right) => `<button type="button" class="row" role="radio" aria-checked="${on}" data-act="pick" data-id="${esc(id)}">${pic}<span class="grow"><strong><bdi>${esc(name)}</bdi></strong>${about ? `<span class="small">${esc(about)}</span>` : ''}</span>${right}<span class="radio"></span></button>`;
     const test = `<button type="button" class="link" data-act="measure" ${busy ? 'disabled' : ''}>${icon(busy === 'measure' ? 'refresh' : 'gauge', busy === 'measure' ? 'spin' : '')}${L('تست پینگ', 'Test delay')}</button>`;
-    const open = Object.keys(SOURCES).filter(k => k === S.source || { plan: S.plan, warp: true, mozilla: S.moz, configs: S.configs.length }[k]), places = [...new Set(all.map(where))];
+    const open = Object.keys(SOURCES).filter(k => k === S.source || { plan: S.plan, warp: true, mozilla: S.moz, free: true, configs: S.configs.length }[k]), places = [...new Set(all.map(where))];
     return `<div class="page">${head(L('سرورها', 'Servers'))}
       ${open.length > 1 ? `<div class="tabs" role="group" aria-label="${L('روش اتصال', 'Connect with')}">${open.map(k => `<button type="button" data-act="source" data-key="${k}" aria-pressed="${S.source === k}">${SOURCES[k]()}</button>`).join('')}</div>` : ''}
       ${moz && S.moz ? (S.places ? group(L('کشورها', 'Locations'), `<div class="card list" role="radiogroup">${S.places.map(p => row(p.code, S.place === p.code, p.code === 'REC' ? icon('auto') : flag(p.code), p.code === 'REC' ? L('پیشنهاد موزیلا', 'Mozilla’s choice') : country(p.code), '', '')).join('')}</div>`) : `<section class="card"><p class="note">${L('فهرست کشورها هنوز دریافت نشده است.', 'The list of places is not loaded yet.')}</p><button type="button" class="btn" data-act="places">${L('دریافت', 'Load')}</button></section>`)
       : all.length ? group(L('خودکار', 'Automatic'), `<div class="card list" role="radiogroup">${row('auto', auto, icon('auto'), L('سریع‌ترین سرور', 'Fastest server'), L('اگر یکی قطع شد، به سرور بعدی می‌رود', 'Moves to the next one when a server stops'), '')}</div>`)
-        + places.map((p, i) => group(esc(p) || SOURCES[S.source](), `<div class="card list" role="radiogroup">${all.filter(x => where(x) === p).map(x => row(x.id, !auto && S.pick[S.source] === x.id, x.country ? flag(x.country) : icon('globe'), x.name, '', delay(x.id))).join('')}</div>`, i ? '' : test)).join('')
+        + places.map((p, i) => group(esc(p) || SOURCES[S.source](), `<div class="card list" role="radiogroup">${all.filter(x => where(x) === p).map(x => row(x.id, !auto && S.pick[S.source] === x.id, x.country ? flag(x.country) : icon('globe'), x.name, S.source === 'free' ? x.kind : '', delay(x.id))).join('')}</div>`, i ? '' : test)).join('')
+      : S.source === 'free' ? freeCard()
       : S.source === 'warp' ? `<section class="card"><p class="note">${L('WARP خودکار نزدیک‌ترین سرور کلودفلر را انتخاب می‌کند.', 'WARP chooses Cloudflare’s nearest server itself.')}</p></section>`
       : `<section class="card list">${go('accounts', 'user', L('هنوز سروری وجود ندارد', 'No server yet'), L('اشتراک یا کانفیگ خود را اضافه کنید', 'Add your subscription or configs'))}</section>`}
       ${site && !moz ? `<section class="card list">${go('set-clean', 'cloud', L('آی‌پی تمیز کلودفلر', 'Clean Cloudflare IPs'), L('برای وقتی که سرورها پاسخ نمی‌دهند', 'For when the servers do not answer'))}</section>` : ''}</div>`;
   },
   accounts() {
     const d = S.plan?.data, left = d && Core.planLeft(d), no = L('اضافه نشده', 'Not added');
-    const about = { plan: !d ? no : ended() ? L('تمام شده', 'Used up') : `${left.data === null ? L('حجم نامحدود', 'Unlimited data') : L(`${size(left.data)} باقی‌مانده`, `${size(left.data)} left`)}`, warp: L('رایگان و آماده، بدون ثبت‌نام', 'Free and ready, no sign-up'), mozilla: S.moz ? L('وارد شده‌اید', 'Signed in') : L('با حساب رایگان موزیلا', 'With a free Mozilla account'), configs: S.configs.length ? L(`${num(S.configs.length)} کانفیگ`, `${S.configs.length} ${S.configs.length === 1 ? "config" : "configs"}`) : L('vless، vmess، trojan، wireguard و لینک اشتراک', 'vless, vmess, trojan, wireguard, subscription links') };
-    const pic = { plan: 'user', warp: 'cloud', mozilla: 'globe', configs: 'file' };
+    const about = { plan: !d ? no : ended() ? L('تمام شده', 'Used up') : `${left.data === null ? L('حجم نامحدود', 'Unlimited data') : L(`${size(left.data)} باقی‌مانده`, `${size(left.data)} left`)}`, warp: L('رایگان و آماده، بدون ثبت‌نام', 'Free and ready, no sign-up'), mozilla: S.moz ? L('وارد شده‌اید', 'Signed in') : L('با حساب رایگان موزیلا', 'With a free Mozilla account'), free: S.free.items.length ? L(`${num(S.free.items.length)} کانفیگ سالم`, `${S.free.items.length} working configs`) : L('کانفیگ‌های عمومی، تست‌شده روی اینترنت شما', 'Public configs, tested on your network'), configs: S.configs.length ? L(`${num(S.configs.length)} کانفیگ`, `${S.configs.length} ${S.configs.length === 1 ? "config" : "configs"}`) : L('vless، vmess، trojan، wireguard و لینک اشتراک', 'vless, vmess, trojan, wireguard, subscription links') };
+    const pic = { plan: 'user', warp: 'cloud', mozilla: 'globe', free: 'auto', configs: 'file' };
     return `<div class="page">${head(L('حساب‌ها', 'Accounts'))}${group(L('روش اتصال', 'Connect with'), `<div class="card list" role="radiogroup">${Object.entries(SOURCES).map(([k, f]) => `<button type="button" class="row" role="radio" aria-checked="${S.source === k}" data-act="source" data-key="${k}">${icon(pic[k])}<span class="grow"><strong>${f()}</strong><span class="small num">${about[k]}</span></span><span class="radio"></span></button>`).join('')}</div>`)}
-      ${S.source === 'plan' ? planCard() : S.source === 'warp' ? warpCard() : S.source === 'mozilla' ? mozCard() : configForm() + (S.configs.length ? `<section class="card list">${S.subs.length ? `<button type="button" class="row" data-act="subs">${icon('refresh', busy === 'subs' ? 'spin' : '')}<span class="grow">${L('به‌روز کردن لینک‌های اشتراک', 'Update the subscription links')}</span></button>` : ''}<button type="button" class="row" data-act="ask" data-what="config-one">${icon('trash')}<span class="grow">${L('حذف کانفیگ انتخاب‌شده', 'Delete the chosen config')}</span></button><button type="button" class="row" data-act="ask" data-what="config-all">${icon('trash')}<span class="grow bad">${L('حذف همه', 'Delete all')}</span></button></section>` : '')}</div>`;
+      ${S.source === 'plan' ? planCard() : S.source === 'warp' ? warpCard() : S.source === 'mozilla' ? mozCard() : S.source === 'free' ? freeCard() : configForm() + (S.configs.length ? `<section class="card list">${S.subs.length ? `<button type="button" class="row" data-act="subs">${icon('refresh', busy === 'subs' ? 'spin' : '')}<span class="grow">${L('به‌روز کردن لینک‌های اشتراک', 'Update the subscription links')}</span></button>` : ''}<button type="button" class="row" data-act="ask" data-what="config-one">${icon('trash')}<span class="grow">${L('حذف کانفیگ انتخاب‌شده', 'Delete the chosen config')}</span></button><button type="button" class="row" data-act="ask" data-what="config-all">${icon('trash')}<span class="grow bad">${L('حذف همه', 'Delete all')}</span></button></section>` : '')}</div>`;
   },
   settings: () => `<div class="page">${head(L('تنظیمات', 'Settings'))}
     ${group(L('عمومی', 'General'), `<div class="card list">${go('set-general', 'settings', L('عمومی', 'General'), L('زبان، تم، اتصال خودکار', 'Language, theme, connect on start'))}${go('set-backup', 'copy', L('پشتیبان‌گیری', 'Backup'))}</div>`)}
@@ -413,6 +459,11 @@ const ACT = {
   'warp-in': () => { S.warpVia = !S.warpVia; save(); draw(); }, 'moz-inside': () => { S.mozIn = !S.mozIn; save(); draw(); },
   'moz-in': async () => { busy = 'moz'; draw(); const go = await Core.mozSignIn(), answer = await N.signin({ url: go.url }); if (!answer) return; S.moz = await Core.mozFinish(N, go, answer); S.places = await Core.mozServers(N).catch(() => null); save(); },
   way: async d => { S.set = { ...S.set, [d.key]: d.value }; S.source = 'plan'; S.pick.plan = 'auto'; save(); draw(); if (phase !== 'off') { await disconnect(); connect(); } },
+  'free-find': async () => {
+    if (phase !== 'off' && (phone() || set().mode === 'tun')) return toast(L('برای تست، ابتدا اتصال را قطع کنید.', 'Disconnect first, then test.'));
+    await findFree();
+  },
+  'free-stop': () => { if (hunt) hunt.stop = true; },
   places: async () => { S.places = await Core.mozServers(N); save(); },
   subs: async () => { busy = 'subs'; draw(); for (const url of S.subs) await addConfigs(url); },
   theme: () => { S.theme = S.theme === 'light' ? 'dark' : 'light'; save(); draw(); N.info({ theme: S.theme }); }, boot: async () => { info.boot = await N.boot({ on: !info.boot }); draw(); },

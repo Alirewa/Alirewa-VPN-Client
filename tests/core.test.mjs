@@ -84,3 +84,12 @@ test('a chosen method and route narrow the list, and never to nothing', () => {
   assert.equal(C.narrow(all, '', '').length, 3); assert.deepEqual(C.narrow(all, 'reality', 'direct'), [all[2]]); assert.deepEqual(C.narrow(all, '', 'iran'), [all[0]]);
   assert.equal(C.narrow(all, 'obfs', 'iran').length, 3);
 });
+
+test('free configs: no doubles, nothing unencrypted, a refused one does not stop its group', async () => {
+  const body = [...Array.from({ length: 30 }, (_, i) => link.reality.replace('example.com', `h${i}.example.com`)), link.reality.replace('example.com', 'h1.example.com'), `vless://${ID}@1.2.3.4:80?security=none&type=tcp#x`, link.ss, `ss://${btoa('aes-256-cfb:x')}@5.6.7.8:443#old`].join('\n');
+  const native = { http: async ({ url }) => url.includes('raw.') ? { status: 200, body } : { status: 500, body: '' }, resolve: async () => [], free: async ({ n }) => Array.from({ length: n }, (_, i) => 30000 + i),
+    probe: async ({ config, ports }) => { const o = JSON.parse(config).outbounds; return o.some(x => C.addressOf(x) === 'h7.example.com') ? ports.map(() => -2) : o.map((_, i) => i % 2 ? -1 : 100 + i); } };
+  const all = await C.freeList(native), got = []; assert.equal(all.length, 31); assert.equal(all.filter(x => x.kind === 'Shadowsocks').length, 1);
+  const good = await C.freeTest(native, all, { want: 50, size: 16, found: x => got.push(...x) }); assert.equal(good, got.length); assert.ok(good > 10); assert.ok(!got.some(x => x.text.includes('h7.')));
+  const few = []; await C.freeTest(native, all.filter(x => !x.text.includes('h7.')), { want: 3, size: 10, found: x => few.push(...x) }); assert.equal(few.length, 5);
+});

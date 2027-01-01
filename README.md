@@ -55,6 +55,7 @@ No Alirewa panel? Open **Configs** and paste any link: VLESS, VMess, Trojan, Sha
 
 - **Picks the way for you.** Every server and protocol is checked while you are connected, and traffic moves to the fastest one that works.
 - **Choose the method yourself, or leave it automatic.** Reality, XHTTP Reality, Hysteria2 Hidden and the others, through Iran or straight abroad.
+- **Free configs, tested for you.** The app loads the public list of [V2ray-Configs](https://github.com/Alirewa/V2ray-Configs), tries it on your own network and keeps up to 50 that work.
 - **WARP, ready without sign-up.** Where a network blocks WARP, the app connects it inside your own server.
 - **Mozilla VPN with your own Mozilla account**, with a choice of country. The app is unofficial and not connected to Mozilla. You sign in on Mozilla's own page and the app never sees your password.
 - **Clean Cloudflare addresses.** It tests them from your own internet and makes configs for the best ones. This needs a server with a domain behind Cloudflare.

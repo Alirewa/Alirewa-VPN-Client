@@ -169,6 +169,52 @@ const Core = (() => {
   }
   const webHost = o => { const s = o.streamSettings || {}; return ['ws', 'xhttp', 'httpupgrade'].includes(s.network) && s.security === 'tls' ? s.tlsSettings?.serverName || '' : ''; };
 
+  /* ---------- free configs ---------- */
+
+  const FREE = ['https://raw.githubusercontent.com/Alirewa/V2ray-Configs/main/config.txt', 'https://cdn.jsdelivr.net/gh/Alirewa/V2ray-Configs@main/config.txt', 'https://fastly.jsdelivr.net/gh/Alirewa/V2ray-Configs@main/config.txt'];
+
+  // The public list, without doubles, and the kinds that pass filters most often first. The copies may be hours old, so they wait a moment.
+  async function freeList(native) {
+    const one = async (url, i) => {
+      if (i) await new Promise(r => setTimeout(r, 4000));
+      const get = ip => native.http({ url, ip, timeout: 25000 }).then(r => { const all = r.status === 200 ? parseMany(r.body) : []; if (all.length < 20) throw fail('offline'); return all; });
+      return get('').catch(async () => { const ip = (await resolve(native, new URL(url).hostname))[0]; if (!ip) throw fail('offline'); return get(ip); });
+    };
+    const all = await Promise.any(FREE.map(one)).catch(() => { throw fail('offline'); }), seen = new Set();
+    return all.filter(({ outbound: o }) => { const k = [addressOf(o), o.settings.port, o.streamSettings?.network, webHost(o)].join(); return sound(o) && !seen.has(k) && seen.add(k); })
+      .map(x => ({ text: x.text, outbound: x.outbound, kind: freeKind(x.outbound), at: rank(x.outbound) + Math.random() })).sort((a, b) => a.at - b.at); // mixed, so not everybody lands on the same few servers
+  }
+  const rank = o => o.streamSettings?.security === 'reality' || ['shadowsocks', 'hysteria', 'vmess'].includes(o.protocol) ? 0 : 1;
+  const freeKind = o => o.streamSettings?.security === 'reality' ? 'Reality' : { shadowsocks: 'Shadowsocks', hysteria: 'Hysteria2', vmess: 'VMess', trojan: 'Trojan', vless: 'VLESS' }[o.protocol] || o.protocol;
+  // Without encryption the owner of every network on the way could read along, and the core refuses it too.
+  const sound = o => o.settings?.port > 0 && !(o.protocol === 'shadowsocks' && !/^(2022-|aes-(128|256)-gcm$|x?chacha20-(ietf-)?poly1305$)/.test(o.settings.method)) && !(['vless', 'trojan'].includes(o.protocol) && !['tls', 'reality'].includes(o.streamSettings?.security)) && !(o.streamSettings?.security === 'reality' && unb64(o.streamSettings.realitySettings.password || '').length !== 32);
+
+  // Tries them in groups until enough answered. One that the core refuses would stop its whole group, so such a group is halved, without waiting for answers.
+  async function freeTest(native, all, { want = 50, size = 50, found = () => {}, stopped = () => false }) {
+    let good = 0;
+    const ask = async (part, timeout) => {
+      const free = (await native.free({ n: part.length })).sort((a, b) => a - b), config = buildProbe(part.map(x => x.outbound), free[0]);
+      config.inbounds.forEach((x, i) => { x.port = free[i]; });
+      return native.probe({ config: JSON.stringify(config), ports: free, url: 'https://www.gstatic.com/generate_204', timeout }).catch(() => part.map(() => -1));
+    };
+    const clean = async part => { // what the core accepts
+      if (stopped() || (await ask(part, 1))[0] !== -2) return part;
+      const half = part.length >> 1; return half ? [...await clean(part.slice(0, half)), ...await clean(part.slice(half))] : [];
+    };
+    const named = x => { // a filtered name server lies, and connecting asks around it too
+      const name = addressOf(x.outbound); if (!name || isIp(name)) return x;
+      return Promise.race([resolve(native, name).then(a => a[0] ? { ...x, outbound: withAddress(x.outbound, a.find(ip => !ip.includes(':')) || a[0]) } : x), new Promise(r => setTimeout(r, 4000, x))]).catch(() => x);
+    };
+    const test = async list => {
+      let part = await Promise.all(list.map(named)), ms = await ask(part, 6000);
+      if (ms[0] === -2) { part = await clean(part); if (!part.length) return; ms = await ask(part, 6000); }
+      const some = part.map((x, i) => ({ ...x, ms: ms[i] })).filter(x => x.ms > 0);
+      good += some.length; found(some);
+    };
+    for (let i = 0; i < all.length && good < want && !stopped(); i += size) { await test(all.slice(i, i + size)); found([], Math.min(all.length, i + size)); }
+    return good;
+  }
+
   /* ---------- names to addresses ---------- */
 
   const fake = ip => /^(0\.|10\.10\.34\.|127\.)/.test(ip); // what a filter answers instead of the real address
@@ -386,6 +432,6 @@ const Core = (() => {
 
   const newer = (a, b) => { const n = v => v.replace(/^v/, '').split('.').map(Number), x = n(a), y = n(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 
-  return { GB, KINDS, SETTINGS, DNS, MOZ, b64, unb64, readCode, askPanel, planServers, narrow, planLeft, parseLink, parseMany, addressOf, withAddress, webHost, isIp, resolve, build, buildProbe, readVars, x25519, warpRegister, warpWays, mozSignIn, mozFinish, mozFresh, mozPass, mozServers, scanClean, cloudflareIps, newer };
+  return { GB, KINDS, SETTINGS, DNS, MOZ, b64, unb64, readCode, askPanel, planServers, narrow, planLeft, parseLink, parseMany, addressOf, withAddress, webHost, isIp, resolve, build, buildProbe, readVars, x25519, warpRegister, warpWays, mozSignIn, mozFinish, mozFresh, mozPass, mozServers, scanClean, freeList, freeTest, cloudflareIps, newer };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

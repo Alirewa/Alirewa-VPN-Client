@@ -216,9 +216,15 @@ public class MainActivity extends Activity {
             @Override public long shutdown() { return 0; }
             @Override public long startup() { return 0; }
         });
-        c.startLoop(a.getString("config"), 0);
+        JSONArray ports = a.getJSONArray("ports"), out = new JSONArray();
         try {
-            JSONArray ports = a.getJSONArray("ports"), out = new JSONArray();
+            c.startLoop(a.getString("config"), 0);
+            if (!c.getIsRunning()) throw new IllegalStateException();
+        } catch (Exception e) { // the core refused one of them
+            for (int i = 0; i < ports.length(); i++) out.put(-2);
+            return out;
+        }
+        try {
             List<Future<Integer>> all = new java.util.ArrayList<>();
             for (int i = 0; i < ports.length(); i++) { int p = ports.getInt(i); all.add(pool.submit(() -> Net.time(p, a.getString("url"), a.optInt("timeout", 8000)))); }
             for (Future<Integer> f : all) out.put(f.get(30, TimeUnit.SECONDS));

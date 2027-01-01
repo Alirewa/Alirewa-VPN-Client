@@ -17,9 +17,10 @@
       if (url.includes('/app')) return q.get('offline') ? Promise.reject(new Error('down')) : { status: url.includes('nobody') ? 404 : 200, body: JSON.stringify(plan) };
       if (url.includes('/debug/vars')) { count += 3e6; const up = Date.now() - on > 2500; return { status: 200, body: JSON.stringify({ stats: { outbound: { 'way-0': { uplink: count / 9, downlink: count } } }, observatory: up ? Object.fromEntries([64, 210, 92, 118, 75].map((d, i) => [`way-${i}`, q.get('dead') ? {} : { alive: true, delay: d }])) : {} }) }; }
       if (url.includes('cdn-cgi')) return new Promise(r => setTimeout(r, 200 + Math.random() * 900, Math.random() < 0.3 ? { status: 200, body: 'colo=FRA' } : { status: 500, body: '' }));
+      if (url.includes('V2ray-Configs')) return { status: 200, body: Array.from({ length: 300 }, (_, i) => i % 3 ? vless(`f${i}.example.net`, 'f') : `ss://${btoa('aes-256-gcm:x')}@198.51.100.${i % 250}:${2000 + i}#f`).join('\n') };
       return { status: 404, body: '' };
     },
-    probe: ({ ports }) => new Promise(r => setTimeout(r, 900, ports.map((_, i) => i === 1 ? -1 : 60 + i * 37))), paste: () => 'https://ir.example.com:2096/u/demo12345/sub', copy: () => null, open: ({ url }) => console.log('open', url), log: () => '2027/01/01 12:00:00 [Warning] core: Xray 26.12.31 started', apps: () => [{ id: 'a', name: 'Telegram' }, { id: 'b', name: 'بله' }], boot: ({ on: x }) => x, signin: () => null, saveFile: () => true, openFile: () => '', elevate: () => null,
+    probe: ({ ports }) => new Promise(r => setTimeout(r, 900, ports.map((_, i) => i === 1 ? -1 : q.get('free') ? (i % 4 ? -1 : 300 + i * 31) : 60 + i * 37))), paste: () => 'https://ir.example.com:2096/u/demo12345/sub', copy: () => null, open: ({ url }) => console.log('open', url), log: () => '2027/01/01 12:00:00 [Warning] core: Xray 26.12.31 started', apps: () => [{ id: 'a', name: 'Telegram' }, { id: 'b', name: 'بله' }], boot: ({ on: x }) => x, signin: () => null, saveFile: () => true, openFile: () => '', elevate: () => null,
   };
   window.__demo = async (method, args) => does[method](args);
 })();
