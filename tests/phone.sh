@@ -60,7 +60,10 @@ check "it says connected" sees "Connected|You are connected.*" 30
 shot 3-on
 check "android shows the vpn" vpn
 adb shell "printf 'GET /cdn-cgi/trace HTTP/1.0\r\nHost: www.cloudflare.com\r\n\r\n' | timeout 20 nc www.cloudflare.com 80" >shots/trace.txt 2>&1
-check "a site opens through the server" bash -c 'grep -q ^HTTP/1 shots/trace.txt && grep -q cloudflare.com srv/access.log'
+# The app keeps the address a program asked for, so the server's log has the site's address and not its name.
+SITE='accepted tcp:(www\.cloudflare\.com|104\.16\.12[34]\.96|\[2606:4700::6810:7[bc]60\]):80 '
+check "a site opens" grep -q ^HTTP/1 shots/trace.txt
+check "it went through the server" grep -qE "$SITE" srv/access.log
 check "disconnect" tap "Disconnect"
 check "the vpn is gone" off
 check "connect again" tap "Connect"; check "it says connected again" sees "Connected" 30; check "disconnect again" tap "Disconnect"; check "the vpn is gone again" off
@@ -69,5 +72,5 @@ adb shell input keyevent KEYCODE_BACK; check "back goes to settings" sees "DNS"
 shot 4-off
 check "it always answers" bash -c "! adb logcat -d | grep 'ANR in $APP'"
 check "no crash" bash -c "! adb logcat -d | grep -A12 'FATAL EXCEPTION\|Fatal signal' | grep -B2 -A12 $APP"
-if [ $BAD = 1 ]; then tap "Logs.*"; sleep 2; dump; shot 6-logs; adb logcat -d | grep -i "alirewa\|chromium\|GoLog\|ANR in\|am_kill\|Killing" | grep -v nativeloader | tail -60; tail -5 srv/log; grep -o 'text="[^"]\+"\|content-desc="[^"]\+"' shots/ui.xml | head -40; fi
+if [ $BAD = 1 ]; then tap "Logs.*"; sleep 2; dump; shot 6-logs; adb logcat -d | grep -i "alirewa\|chromium\|GoLog\|ANR in\|am_kill\|Killing" | grep -v nativeloader | tail -60; tail -5 srv/log; tail -25 srv/access.log; grep -o 'text="[^"]\+"\|content-desc="[^"]\+"' shots/ui.xml | head -40; fi
 exit $BAD
