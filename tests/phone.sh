@@ -3,7 +3,14 @@
 set -uo pipefail
 mkdir -p shots srv; APP=ir.alirewa.vpn ID=b831381d-6324-4d53-ad4f-8cda48b30811 BAD=0
 check() { local name=$1; shift; if "$@"; then echo "PASS  $name"; else echo "FAIL  $name"; BAD=1; fi; }
-dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb exec-out cat /sdcard/ui.xml >shots/ui.xml; }
+dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb exec-out cat /sdcard/ui.xml >shots/ui.xml
+  # A slow emulator says that its own launcher does not answer, and that box covers the app. Ours has to answer.
+  if grep -q "Pixel Launcher isn\|System UI isn" shots/ui.xml; then python3 - <<'PY' | xargs -r adb shell input tap
+import re
+m = re.search(r'text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', open("shots/ui.xml").read())
+if m: a, b, c, d = map(int, m.groups()); print((a + c) // 2, (b + d) // 2)
+PY
+  fi; }
 # The middle of the first thing on the screen whose words match.
 at() { dump; python3 - "$1" <<'PY'
 import re, sys, xml.etree.ElementTree as E
@@ -28,8 +35,6 @@ off() { for _ in $(seq 15); do vpn || return 0; sleep 1; done; return 1; }
 curl -fsSL --retry 3 -o srv/x.zip "https://github.com/XTLS/Xray-core/releases/download/v$XRAY/Xray-linux-64.zip" && unzip -qo srv/x.zip xray -d srv
 echo '{"log":{"access":"'"$PWD"'/srv/access.log"},"inbounds":[{"listen":"0.0.0.0","port":23456,"protocol":"vless","settings":{"clients":[{"id":"'$ID'"}],"decryption":"none"}}],"outbounds":[{"protocol":"freedom"}]}' >srv/c.json
 srv/xray run -c srv/c.json >srv/log 2>&1 &
-# A slow emulator says that its own launcher does not answer, and that box would cover the app.
-adb shell settings put global hide_error_dialogs 1
 adb install -g dist/*universal.apk
 adb shell appops set $APP ACTIVATE_VPN allow
 adb logcat -c
@@ -57,6 +62,7 @@ check "connect again" tap "Connect"; check "it says connected again" sees "Conne
 check "settings" leads "Settings" "Routing.*"; check "routing" leads "Routing.*" "Iranian sites go direct.*"; shot 5-routing
 adb shell input keyevent KEYCODE_BACK; check "back goes to settings" sees "DNS"
 shot 4-off
+check "it always answers" bash -c "! adb logcat -d | grep 'ANR in $APP'"
 check "no crash" bash -c "! adb logcat -d | grep -A12 'FATAL EXCEPTION\|Fatal signal' | grep -B2 -A12 $APP"
-if [ $BAD = 1 ]; then tap "Logs.*"; sleep 2; dump; shot 6-logs; adb logcat -d | grep -i "alirewa\|chromium\|GoLog" | tail -50; tail -5 srv/log; grep -o 'text="[^"]\+"\|content-desc="[^"]\+"' shots/ui.xml | head -40; fi
+if [ $BAD = 1 ]; then tap "Logs.*"; sleep 2; dump; shot 6-logs; adb logcat -d | grep -i "alirewa\|chromium\|GoLog\|ANR in\|am_kill\|Killing" | grep -v nativeloader | tail -60; tail -5 srv/log; grep -o 'text="[^"]\+"\|content-desc="[^"]\+"' shots/ui.xml | head -40; fi
 exit $BAD
