@@ -44,6 +44,7 @@ srv/xray run -c srv/c.json >srv/log 2>&1 &
 adb install -g dist/*universal.apk
 adb shell appops set $APP ACTIVATE_VPN allow
 adb logcat -c
+adb logcat >shots/logcat.txt 2>/dev/null & LOG=$!
 adb shell am start -W -n $APP/.MainActivity
 sees "Accounts" 20 || { adb shell input keyevent KEYCODE_HOME; sleep 3; adb shell am start -W -n $APP/.MainActivity; }
 check "the app opens" sees "Accounts" 40
@@ -72,5 +73,8 @@ adb shell input keyevent KEYCODE_BACK; check "back goes to settings" sees "DNS"
 shot 4-off
 check "it always answers" bash -c "! adb logcat -d | grep 'ANR in $APP'"
 check "no crash" bash -c "! adb logcat -d | grep -A12 'FATAL EXCEPTION\|Fatal signal' | grep -B2 -A12 $APP"
+kill $LOG 2>/dev/null
+# Who ended the app, when it went away in the middle.
+if [ $BAD = 1 ]; then grep -aE "(Killing|Force stopping|Process|died|has died).*$APP|installPackage|PackageUpdate|WebViewUpdate|Renderer process|Render process|lowmemorykiller" shots/logcat.txt | head -40 | cut -c1-260; fi
 if [ $BAD = 1 ]; then tap "Logs.*"; sleep 2; dump; shot 6-logs; adb logcat -d | grep -i "alirewa\|chromium\|GoLog\|ANR in\|am_kill\|Killing" | grep -v nativeloader | tail -60; tail -5 srv/log; tail -25 srv/access.log; grep -o 'text="[^"]\+"\|content-desc="[^"]\+"' shots/ui.xml | head -40; fi
 exit $BAD
