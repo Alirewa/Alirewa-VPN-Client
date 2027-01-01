@@ -2,9 +2,9 @@
 
 <img src="docs/logo.svg" width="72" alt="">
 
-# Alirewa VPN
+# Alirewa VPN: Xray client for Android and Windows
 
-**One button for your own servers, WARP and Mozilla VPN. For Android and Windows.**
+**One button for your own V2Ray and Xray servers, WARP and Mozilla VPN.**
 
 Paste the ID you got from your [Alirewa panel](https://github.com/Alirewa/Alirewa-VPN-Panel) and connect.
 The app finds the fastest way by itself and moves to another one when it stops working.
@@ -17,11 +17,15 @@ The app finds the fastest way by itself and moves to another one when it stops w
 
 ### [Download the newest version](https://github.com/Alirewa/Alirewa-VPN-Client/releases/latest)
 
+[Install](#install) · [Connect](#connect-in-three-steps) · [Features](#what-it-does) · [Privacy](#privacy) · [Questions](#common-questions)
+
 </div>
 
 <p align="center"><img src="docs/desktop.png" alt="Alirewa VPN on Windows, connected to Germany through Iran"></p>
 
 ## Install
+
+Every file is on the [releases page](https://github.com/Alirewa/Alirewa-VPN-Client/releases/latest). Its name starts with `AlirewaVPN` and the version.
 
 | Device | File |
 | --- | --- |
@@ -31,13 +35,17 @@ The app finds the fastest way by itself and moves to another one when it stops w
 | Windows 10 and 11 | `windows-setup.exe` |
 | Windows, without installing | `windows-portable.zip` |
 
-Windows may say that the publisher is unknown, because the file has no paid certificate. Choose **More info**, then **Run anyway**.
+Windows may say that the publisher is unknown, because the file has no paid certificate. Choose **More info**, then **Run anyway**. You can compare the file with `SHA256SUMS.txt` on the same page first.
+
+It needs Android 7 or newer.
 
 ## Connect in three steps
 
-1. Open your page from the Alirewa panel and press **Open in Alirewa VPN**, or copy the subscription ID. It starts with `AL1`.
-2. Paste it in the app. The app asks your panel whether the ID is right and shows your data and days left.
-3. Press the button.
+1. Open your page from the Alirewa panel and press **Add with one tap**. The app opens and adds the subscription. Or press **Copy subscription ID**, which gives a text that starts with `AL1`, and paste it in the app.
+2. The app asks your panel whether the ID is right and shows your data and days left.
+3. Press the round button.
+
+On Windows, **Add with one tap** needs the version with the installer. With the portable one, paste the ID.
 
 No Alirewa panel? Open **Configs** and paste any link: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, SOCKS, HTTP, a subscription link, or a whole Xray config.
 
@@ -76,6 +84,29 @@ node --test "tests/*.test.mjs"      # the shared core
 | `android/` | The Android app |
 | `tests/` | Tests, also with a real core, a real window and an Android emulator |
 
-## Licence
+## Common questions
+
+**Is there a version for iPhone, Mac or Linux?**
+Not yet. On those, open your page from the panel and use one of the apps listed there.
+
+**Does it work without the Alirewa panel?**
+Yes. It takes configs and subscription links from any V2Ray or Xray server.
+
+**It doesn't connect. What should I try?**
+Test the servers in **Servers**, then turn on **Fragment** in **Settings**. The connection log in the same place shows the reason.
+
+**Is the app free?**
+Yes, and open source. WARP and Mozilla are services of other companies with their own terms.
+
+## Related projects
+
+- **[Alirewa VPN Panel](https://github.com/Alirewa/Alirewa-VPN-Panel)**: the panel for your own server, with an Iran tunnel, user limits and subscription links.
+- **[V2ray-Configs](https://github.com/Alirewa/V2ray-Configs)**: a free subscription link, if you have no server.
+
+## Contributing
+
+Found a bug? [Open an issue](https://github.com/Alirewa/Alirewa-VPN-Client/issues). Please remove your addresses, IDs and links first. If the app helps you, a star helps others find it.
+
+## License
 
 [MIT](LICENSE), made by [Alirewa](https://github.com/Alirewa). The app uses [Xray-core](https://github.com/XTLS/Xray-core) (MPL 2.0), [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) (LGPL 3.0), [Wintun](https://www.wintun.net), the [Vazirmatn](https://github.com/rastikerdar/vazirmatn) font (OFL) and [circle-flags](https://github.com/HatScripts/circle-flags) (MIT).

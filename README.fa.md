@@ -2,24 +2,32 @@
 
 <img src="docs/logo.svg" width="72" alt="">
 
-# Alirewa VPN
+# Alirewa VPN، برنامهٔ Xray برای اندروید و ویندوز
 
-**یک دکمه برای سرور شخصی، WARP و Mozilla VPN. برای اندروید و ویندوز.**
+**یک دکمه برای سرور شخصی V2Ray و Xray، ‏WARP و Mozilla VPN.**
 
 شناسه‌ای را که از [پنل Alirewa](https://github.com/Alirewa/Alirewa-VPN-Panel) دریافت کرده‌اید وارد کنید و متصل شوید.
 برنامه سریع‌ترین مسیر را خودکار پیدا می‌کند و اگر از کار افتاد، به مسیر بعدی می‌رود.
 
 [English](README.md) · [فارسی](README.fa.md)
 
+[![build](https://github.com/Alirewa/Alirewa-VPN-Client/actions/workflows/build.yml/badge.svg)](https://github.com/Alirewa/Alirewa-VPN-Client/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/Alirewa/Alirewa-VPN-Client?color=0e7c7b)](https://github.com/Alirewa/Alirewa-VPN-Client/releases/latest)
+[![MIT license](https://img.shields.io/badge/license-MIT-0e7c7b)](LICENSE)
+
 ### [دانلود آخرین نسخه](https://github.com/Alirewa/Alirewa-VPN-Client/releases/latest)
+
+[نصب](#نصب) · [اتصال](#اتصال-در-سه-قدم) · [امکانات](#امکانات) · [حریم خصوصی](#حریم-خصوصی) · [سؤال‌ها](#سؤال‌های-پرتکرار)
 
 </div>
 
-<p align="center"><img src="docs/desktop-fa.png" alt="Alirewa VPN روی ویندوز"></p>
+<p align="center"><img src="docs/desktop-fa.png" alt="برنامهٔ Alirewa VPN روی ویندوز، متصل به آلمان از راه ایران"></p>
 
 <div dir="rtl">
 
 ## نصب
+
+همهٔ فایل‌ها در [صفحهٔ انتشار](https://github.com/Alirewa/Alirewa-VPN-Client/releases/latest) قرار دارند. نام آن‌ها با `AlirewaVPN` و شمارهٔ نسخه شروع می‌شود.
 
 | دستگاه | فایل |
 | --- | --- |
@@ -29,13 +37,17 @@
 | ویندوز ۱۰ و ۱۱ | `windows-setup.exe` |
 | ویندوز، بدون نصب | `windows-portable.zip` |
 
-ممکن است ویندوز پیام دهد که ناشر ناشناس است، چون فایل گواهی پولی ندارد. **More info** و بعد **Run anyway** را بزنید.
+ممکن است ویندوز پیام دهد که ناشر ناشناس است، چون فایل گواهی پولی ندارد. **More info** و بعد **Run anyway** را بزنید. پیش از آن می‌توانید فایل را با `SHA256SUMS.txt` در همان صفحه مقایسه کنید.
+
+به اندروید ۷ یا جدیدتر نیاز دارد.
 
 ## اتصال در سه قدم
 
-1. در صفحهٔ خود در پنل، «باز کردن در Alirewa VPN» را بزنید یا شناسهٔ اشتراک را کپی کنید. با `AL1` شروع می‌شود.
-2. آن را در برنامه وارد کنید. برنامه درستی شناسه را از پنل می‌پرسد و حجم و روزهای باقی‌مانده را نشان می‌دهد.
-3. دکمه را بزنید.
+1. در صفحهٔ خود در پنل، «افزودن با یک لمس» را بزنید. برنامه باز می‌شود و اشتراک را اضافه می‌کند. روش دیگر: «کپی شناسهٔ اشتراک» را بزنید و متنی را که با `AL1` شروع می‌شود در برنامه وارد کنید.
+2. برنامه درستی شناسه را از پنل می‌پرسد و حجم و روزهای باقی‌مانده را نشان می‌دهد.
+3. دکمهٔ گرد را بزنید.
+
+در ویندوز، «افزودن با یک لمس» به نسخهٔ نصبی نیاز دارد. در نسخهٔ بدون نصب، شناسه را وارد کنید.
 
 پنل Alirewa ندارید؟ به **کانفیگ‌ها** بروید و لینک خود را وارد کنید: VLESS، VMess، Trojan، Shadowsocks، Hysteria2، WireGuard، SOCKS، HTTP، لینک اشتراک یا یک کانفیگ کامل Xray.
 
@@ -45,7 +57,7 @@
 
 <div dir="rtl">
 
-## چه کارهایی می‌کند
+## امکانات
 
 - **انتخاب خودکار مسیر.** تا زمانی که متصل هستید، همهٔ سرورها و پروتکل‌ها را می‌سنجد و ترافیک را از سریع‌ترین مسیر سالم عبور می‌دهد.
 - **WARP**، تنها یا از داخل سرور خودتان.
@@ -53,7 +65,7 @@
 - **آی‌پی تمیز کلودفلر.** آدرس‌ها را از روی اینترنت خودتان تست می‌کند و برای بهترین‌ها کانفیگ می‌سازد. سرور باید یک دامنه پشت کلودفلر داشته باشد.
 - **سایت‌های ایرانی مستقیم باز می‌شوند**، پس بانک و سایت‌های داخلی کار می‌کنند. سایت‌های دیگر را هم می‌توانید اضافه کنید.
 - **انتخاب برنامه‌هایی که از VPN عبور کنند**، در اندروید.
-- **پروکسی سیستم یا کل کامپیوتر**، در ویندوز.
+- **پراکسی سیستم یا کل کامپیوتر**، در ویندوز.
 - بستن تبلیغات، تکه‌تکه کردن شروع اتصال، انتخاب DNS، IPv6، MTU، اشتراک با شبکهٔ خانه و فایل پشتیبان.
 - دکمهٔ تنظیمات سریع اندروید و پشتیبانی از Android TV.
 - فارسی و انگلیسی، تیره و روشن.
@@ -62,8 +74,51 @@
 
 برنامه حساب کاربری، تبلیغ و آمارگیری ندارد. فقط با این‌ها ارتباط دارد: پنل خودتان، سرویسی که به آن وصل می‌شوید، گیت‌هاب برای دیدن نسخهٔ تازه، و چند آدرس برای سنجیدن سرعت. اشتراک و ورودهای شما روی دستگاه خودتان می‌مانند و در ویندوز رمز هم می‌شوند.
 
+## ساخت برنامه از روی کد
+
+همهٔ مراحل در [build.yml](.github/workflows/build.yml) آمده است. ویندوز به ‎.NET SDK و اندروید به JDK 17 و Gradle نیاز دارد. صفحه‌ها با HTML، CSS و جاوااسکریپت ساده در پوشهٔ `ui/` نوشته شده‌اند و بین هر دو نسخه مشترک هستند:
+
+</div>
+
+```bash
+node tests/dev.mjs                  # the screens in a browser, with made-up data
+node --test "tests/*.test.mjs"      # the shared core
+```
+
+<div dir="rtl">
+
+| پوشه | محتوا |
+| --- | --- |
+| `ui/` | صفحه‌ها و بخشی که لینک‌ها را می‌خواند و کانفیگ می‌سازد |
+| `windows/` | برنامهٔ ویندوز و نصب‌کنندهٔ آن |
+| `android/` | برنامهٔ اندروید |
+| `tests/` | تست‌ها، از جمله با هستهٔ واقعی، پنجرهٔ واقعی و شبیه‌ساز اندروید |
+
+## سؤال‌های پرتکرار
+
+**نسخهٔ آیفون، مک یا لینوکس دارد؟**
+هنوز نه. در این دستگاه‌ها صفحهٔ خود در پنل را باز کنید و یکی از برنامه‌های همان صفحه را نصب کنید.
+
+**بدون پنل Alirewa هم کار می‌کند؟**
+بله. کانفیگ و لینک اشتراک هر سرور V2Ray یا Xray را می‌پذیرد.
+
+**برنامه وصل نمی‌شود. چه کار کنم؟**
+ابتدا در «سرورها» تست پینگ را بزنید، سپس در «تنظیمات» گزینهٔ «فرگمنت» را روشن کنید. علت خطا در «گزارش اتصال» نمایش داده می‌شود.
+
+**برنامه رایگان است؟**
+بله، و کد آن باز است. WARP و موزیلا سرویس شرکت‌های دیگر هستند و شرایط خودشان را دارند.
+
+## پروژه‌های مرتبط
+
+- **[Alirewa VPN Panel](https://github.com/Alirewa/Alirewa-VPN-Panel):** پنل سرور شخصی با تانل ایران، سقف حجم و روز برای هر کاربر و لینک اشتراک.
+- **[V2ray-Configs](https://github.com/Alirewa/V2ray-Configs):** لینک اشتراک رایگان، اگر سرور ندارید.
+
+## همکاری
+
+اگر مشکلی دیدید، [یک Issue باز کنید](https://github.com/Alirewa/Alirewa-VPN-Client/issues). پیش از ارسال، آدرس‌ها، شناسه‌ها و لینک‌های خود را پاک کنید. اگر برنامه برایتان مفید بود، با ستاره دادن به دیده شدن آن کمک می‌کنید.
+
 ## مجوز
 
-[MIT](LICENSE)، ساختهٔ [Alirewa](https://github.com/Alirewa). از [Xray-core](https://github.com/XTLS/Xray-core)، [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite)، [Wintun](https://www.wintun.net)، فونت [وزیرمتن](https://github.com/rastikerdar/vazirmatn) و [circle-flags](https://github.com/HatScripts/circle-flags) استفاده می‌کند.
+[MIT](LICENSE)، ساختهٔ [Alirewa](https://github.com/Alirewa). از [Xray-core](https://github.com/XTLS/Xray-core) (MPL 2.0)، [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) (LGPL 3.0)، [Wintun](https://www.wintun.net)، فونت [وزیرمتن](https://github.com/rastikerdar/vazirmatn) و [circle-flags](https://github.com/HatScripts/circle-flags) استفاده می‌کند.
 
 </div>
