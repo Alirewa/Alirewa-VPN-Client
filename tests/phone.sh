@@ -61,7 +61,7 @@ shot 3-on
 check "android shows the vpn" vpn
 adb shell "printf 'GET /cdn-cgi/trace HTTP/1.0\r\nHost: www.cloudflare.com\r\n\r\n' | timeout 20 nc www.cloudflare.com 80" >shots/trace.txt 2>&1
 # The app keeps the address a program asked for, so the server's log has the site's address and not its name.
-SITE='accepted tcp:(www\.cloudflare\.com|104\.16\.12[34]\.96|\[2606:4700::6810:7[bc]60\]):80 '
+SITE='accepted tcp:(www\.cloudflare\.com|104\.16\.12[34]\.96|\[2606:4700::6810:7[bc]60\]):80( |$)'
 check "a site opens" grep -q ^HTTP/1 shots/trace.txt
 check "it went through the server" grep -qE "$SITE" srv/access.log
 check "disconnect" tap "Disconnect"
