@@ -26,7 +26,7 @@ jobs:
         run: |
           curl -fsSL --retry 3 -o xray.zip "https://github.com/XTLS/Xray-core/releases/download/v$XRAY/Xray-windows-64.zip"
           echo "$XRAY_WINDOWS *xray.zip" | sha256sum -c
-          mkdir core && unzip -q xray.zip -d core
+          7z x -bso0 -ocore xray.zip
       - name: Tests with the real core
         run: XRAY="$PWD/core/xray.exe" node --test "tests/*.test.mjs"
       - run: dotnet build windows -c Release -p:Version=$APP_VERSION
