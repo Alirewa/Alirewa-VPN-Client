@@ -21,7 +21,7 @@ const L = (fa, en) => S.lang === 'fa' ? fa : en;
 const set = () => ({ ...Core.SETTINGS, ...(phone() && { mode: 'tun' }), ...S.set });
 const phone = () => info.platform === 'android';
 const num = (n, digits = 0) => new Intl.NumberFormat(S.lang === 'fa' ? 'fa-IR' : 'en-US', { maximumFractionDigits: digits }).format(n);
-const size = b => { const u = S.lang === 'fa' ? ['بایت', 'کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'] : ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return `${num(b, i > 1 ? 1 : 0)} ${u[i]}`; };
+const size = b => { const u = S.lang === 'fa' ? ['بایت', 'کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'] : ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return `${num(i > 2 ? Math.floor(b * 100) / 100 : b, [0, 0, 1, 2, 2][i])} ${u[i]}`; };
 const clock = s => [s / 3600, s / 60 % 60, s % 60].map(x => String(Math.floor(x)).padStart(2, '0')).join(':').replace(/\d/g, d => num(+d));
 const country = code => { try { return new Intl.DisplayNames([S.lang], { type: 'region' }).of(code); } catch { return code; } };
 const where = x => !x.country ? '' : x.via ? L(`${country(x.country)} از راه ایران`, `${country(x.country)} via Iran`) : country(x.country);

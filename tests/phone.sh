@@ -28,6 +28,12 @@ tap() { local p; for _ in $(seq 10); do p=$(at "$1") && { adb shell input tap $p
 # A slow emulator loses a touch now and then: touch again until the next thing is there.
 leads() { local _; for _ in 1 2 3 4; do tap "$1" && sees "$2" 5 && return 0; done; shot "lost-${1//[^A-Za-z]/}"; return 1; }
 keyboard() { adb shell dumpsys input_method | grep -q "mInputShown=true"; }
+# Typed letters get lost while the keyboard is still coming up: wait for it, then look at what arrived.
+write() { local _ i; for _ in 1 2 3 4; do
+    tap "$FIELD|vless://.*"; for i in $(seq 15); do keyboard && break; sleep 1; done; sleep 2
+    adb shell input keycombination 113 29; adb shell input keyevent KEYCODE_DEL
+    adb shell "input text '$1'"; sleep 2; at "${1//[?]/[?]}" >/dev/null && return 0
+  done; shot lost-text; return 1; }
 shot() { adb exec-out screencap -p >"shots/$1.png"; }
 vpn() { adb shell dumpsys connectivity | grep -q "VPN CONNECTED\|type: VPN\[.*CONNECTED"; }
 off() { for _ in $(seq 15); do vpn || return 0; sleep 1; done; return 1; }
@@ -45,8 +51,7 @@ shot 1-first
 FIELD=".*subscription link, or the text of a file.*|vless://"
 check "accounts tab" leads "Accounts" "Configs.*"
 check "configs" leads "Configs.*" "$FIELD"
-check "the field" tap "$FIELD"
-adb shell "input text 'vless://$ID@10.0.2.2:23456?encryption=none&type=tcp&security=none#Test'"
+check "the config is written" write "vless://$ID@10.0.2.2:23456?encryption=none&type=tcp&security=none#Test"
 sleep 2; keyboard && adb shell input keyevent KEYCODE_BACK; sleep 1
 check "add" leads "Add" "Connect"
 shot 2-added
