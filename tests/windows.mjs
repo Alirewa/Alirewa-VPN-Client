@@ -16,7 +16,10 @@ const app = spawn(join(dir, 'AlirewaVPN.exe'), [], { env: { ...process.env, ALIR
 const stop = setTimeout(() => { console.log('FAIL  took too long'); app.kill(); server.kill(); process.exit(1); }, 110000);
 let page;
 for (let i = 0; i < 80 && !page; i++) { await sleep(500); page = await fetch('http://127.0.0.1:9333/json').then(r => r.json()).then(all => all.find(x => x.url.startsWith('https://alirewa.example'))).catch(() => null); }
-if (!page) { console.log('FAIL  the window did not open'); app.kill(); server.kill(); process.exit(1); }
+if (!page) { console.log('FAIL  the window did not open', await fetch('http://127.0.0.1:9333/json').then(r => r.text()).catch(e => String(e.cause || e)), app.exitCode);
+  try { console.log(readFileSync(join(dir, 'data/debug.log'), 'utf8').slice(0, 2000)); } catch { /* nothing was written */ }
+  console.log(execFileSync('powershell', ['-NoProfile', '-Command', "Get-Process AlirewaVPN,msedgewebview2 -EA 0 | Format-Table Id,ProcessName,MainWindowTitle; Get-WinEvent -FilterHashtable @{LogName='Application';Level=2} -MaxEvents 5 -EA 0 | Format-List TimeCreated,Message"]).toString().slice(0, 4000));
+  app.kill(); server.kill(); process.exit(1); }
 const ws = new WebSocket(page.webSocketDebuggerUrl), wait = {}; let n = 0;
 await new Promise(r => { ws.onopen = r; });
 ws.onmessage = e => { const d = JSON.parse(e.data); wait[d.id]?.(d.result); if (d.method === 'Runtime.exceptionThrown') check('no script errors', false, JSON.stringify(d.params).slice(0, 400)); };

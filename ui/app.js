@@ -16,7 +16,7 @@ const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&
 
 // Everything kept on this device. Nothing of it is sent anywhere but to the services it belongs to.
 let S = { v: 1, lang: 'fa', theme: 'dark', source: 'plan', plan: null, pick: { plan: 'auto', configs: 'auto' }, clean: [], configs: [], subs: [], warp: null, warpIn: false, moz: null, mozIn: false, places: null, place: 'REC', ms: {}, set: {} };
-let info = { platform: 'windows', version: '0.0.0' }, tab = 'home', phase = 'off', note = '', since = 0, live = null, speed = { up: 0, down: 0 }, busy = '', found = null, ports = null, running = [], log = null, news = null, tick = 0;
+let info = { platform: 'windows', version: '0.0.0' }, tab = 'home', phase = 'off', note = '', since = 0, live = null, speed = { up: 0, down: 0 }, busy = '', found = null, ports = null, running = [], log = null, news = null, tick = 0, turn = 0;
 const L = (fa, en) => S.lang === 'fa' ? fa : en;
 const set = () => ({ ...Core.SETTINGS, ...(phone() && { mode: 'tun' }), ...S.set });
 const phone = () => info.platform === 'android';
@@ -101,7 +101,8 @@ async function addConfigs(text) {
 
 async function connect() {
   if (phase !== 'off') return disconnect();
-  phase = 'starting'; note = ''; draw();
+  const mine = ++turn; // a newer press wins over this one
+  phase = 'starting'; note = ''; since = 0; draw();
   try {
     const src = S.source, s = set(), mode = phone() ? 'tun' : s.mode, inside = src === 'warp' ? S.warpIn : src === 'mozilla' && S.mozIn;
     if (mode === 'tun' && !phone() && !info.admin) { phase = 'off'; draw(); return ask('elevate'); }
@@ -128,17 +129,21 @@ async function connect() {
     const fix = async x => { const name = Core.addressOf(x.outbound); if (Core.isIp(name) || !name) return x; seen[name] ||= Core.resolve(N, name).then(a => a.find(ip => !ip.includes(':')) || a[0] || known.get(name)); const ip = await seen[name]; return ip ? { ...x, outbound: Core.withAddress(x.outbound, ip) } : x; };
     [running, base] = [await Promise.all(running.map(fix)), base && await fix(base)];
     const config = Core.build({ ways: running.map(x => x.outbound), carrier: base?.outbound, settings: s, mode, ports, hosts, systemDns: info.dns, moz: !!moz, logFile: info.logFile, phone: phone() });
+    if (mine !== turn) return;
     await N.start({ config: JSON.stringify(config), mode, proxy: ports.proxy, metrics: ports.metrics, moz, mtu: s.mtu, ipv6: s.ipv6, apps: s.apps, appsMode: s.appsMode, label: title() });
+    if (mine !== turn) return;
     S.last = { source: src, ports, names: running.map(x => ({ id: x.id, name: x.name, country: x.country, via: x.via })) }; save();
     since = Date.now(); live = null; speed = { up: 0, down: 0 };
     watch();
-  } catch (e) { phase = 'off'; note = why(e); draw(); }
+  } catch (e) { if (mine === turn) { phase = 'off'; note = why(e); draw(); } }
 }
-async function disconnect() { clearTimeout(tick); phase = 'off'; live = null; note = ''; draw(); await N.stop().catch(() => {}); if (S.source === 'plan') refreshPlan(true); }
+async function disconnect() { turn++; clearTimeout(tick); phase = 'off'; live = null; note = ''; draw(); await N.stop().catch(() => {}); if (S.source === 'plan') refreshPlan(true); }
 
 async function watch() {
+  if (phase === 'starting' && !since) return; // the core is still opening
   clearTimeout(tick);
-  const now = await N.status().catch(() => null);
+  const at = turn, now = await N.status().catch(() => null);
+  if (at !== turn) return;
   if (!now?.running) { if (phase !== 'off') { phase = 'off'; note = now?.error ? WHY.core() : ''; live = null; draw(); } return; }
   since = now.since || since;
   try {
