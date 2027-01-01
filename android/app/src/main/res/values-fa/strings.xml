@@ -1,5 +1,5 @@
 <resources>
-  <string name="stop">قطع کن</string>
+  <string name="stop">قطع اتصال</string>
   <string name="channel">اتصال</string>
-  <string name="on">وصله</string>
+  <string name="on">متصل</string>
 </resources>

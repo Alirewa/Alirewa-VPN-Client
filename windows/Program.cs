@@ -130,7 +130,7 @@ namespace Alirewa
             }
             catch (WebView2RuntimeNotFoundException)
             {
-                MessageBox.Show("Alirewa VPN needs Microsoft Edge WebView2. The download page opens now.\n\nبرای اجرا به Microsoft Edge WebView2 نیاز داری. صفحهٔ دانلودش الان باز می‌شه.", Text);
+                MessageBox.Show("Alirewa VPN needs Microsoft Edge WebView2. The download page opens now.\n\nبرای اجرا به Microsoft Edge WebView2 نیاز دارید. صفحهٔ دانلود آن باز می‌شود.", Text);
                 Process.Start("https://developer.microsoft.com/microsoft-edge/webview2/#download-section");
                 quit = true; Close(); return;
             }

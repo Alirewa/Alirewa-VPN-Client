@@ -10,8 +10,8 @@ Windows may say that the publisher is unknown, because the file has no paid cert
 
 <div dir="rtl">
 
-- **اندروید:** برای بیشتر گوشی‌ها `arm64-v8a`. اگه مطمئن نیستی `universal` رو بگیر.
+- **اندروید:** برای بیشتر گوشی‌ها `arm64-v8a`. اگر مطمئن نیستید `universal` را دانلود کنید.
 - **ویندوز ۱۰ و ۱۱:** فایل `windows-setup.exe`.
-- اگه ویندوز گفت ناشر ناشناسه، **More info** و بعد **Run anyway** رو بزن. فایل گواهی پولی نداره.
+- اگر ویندوز پیام داد که ناشر ناشناس است، **More info** و بعد **Run anyway** را بزنید. فایل گواهی پولی ندارد.
 
 </div>
