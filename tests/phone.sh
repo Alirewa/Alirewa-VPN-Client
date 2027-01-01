@@ -50,5 +50,5 @@ check "settings" tap "Settings"; check "routing" tap "Routing.*"; check "iranian
 adb shell input keyevent KEYCODE_BACK; check "back goes to settings" sees "DNS"
 shot 4-off
 check "no crash" bash -c "! adb logcat -d | grep -A12 'FATAL EXCEPTION\|Fatal signal' | grep -B2 -A12 $APP"
-if [ $BAD = 1 ]; then adb logcat -d | grep -i "alirewa\|chromium\|GoLog\|AndroidRuntime" | tail -60; tail -5 srv/log; grep -o 'text="[^"]\+"\|content-desc="[^"]\+"' shots/ui.xml | head -40; fi
+if [ $BAD = 1 ]; then tap "Logs.*"; sleep 2; dump; shot 6-logs; adb logcat -d | grep -i "alirewa\|chromium\|GoLog" | tail -50; tail -5 srv/log; grep -o 'text="[^"]\+"\|content-desc="[^"]\+"' shots/ui.xml | head -40; fi
 exit $BAD
