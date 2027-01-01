@@ -34,7 +34,7 @@ shot 1-first
 check "accounts tab" tap "Accounts"
 check "configs" tap "Configs.*"
 check "the field" tap ".*subscription link, or the text of a file.*|vless://"
-adb shell "input text 'vless://$ID@10.0.2.2:23456?encryption=none\&type=tcp\&security=none#Test'"
+adb shell "input text 'vless://$ID@10.0.2.2:23456?encryption=none&type=tcp&security=none#Test'"
 adb shell input keyevent KEYCODE_BACK; sleep 1
 check "add" tap "Add"
 shot 2-added
@@ -46,6 +46,7 @@ adb shell "printf 'GET /cdn-cgi/trace HTTP/1.0\r\nHost: www.cloudflare.com\r\n\r
 check "a site opens through the server" bash -c 'grep -q ^HTTP/1 shots/trace.txt && grep -q cloudflare.com srv/access.log'
 check "disconnect" tap "Disconnect"
 check "the vpn is gone" off
+check "connect again" tap "Connect"; check "it says connected again" sees "Connected" 30; check "disconnect again" tap "Disconnect"; check "the vpn is gone again" off
 check "settings" tap "Settings"; check "routing" tap "Routing.*"; check "iranian sites" sees "Iranian sites go direct.*"; shot 5-routing
 adb shell input keyevent KEYCODE_BACK; check "back goes to settings" sees "DNS"
 shot 4-off
