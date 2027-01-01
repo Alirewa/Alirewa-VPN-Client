@@ -25,10 +25,14 @@ off() { for _ in $(seq 15); do vpn || return 0; sleep 1; done; return 1; }
 curl -fsSL --retry 3 -o srv/x.zip "https://github.com/XTLS/Xray-core/releases/download/v$XRAY/Xray-linux-64.zip" && unzip -qo srv/x.zip xray -d srv
 echo '{"log":{"access":"'"$PWD"'/srv/access.log"},"inbounds":[{"listen":"0.0.0.0","port":23456,"protocol":"vless","settings":{"clients":[{"id":"'$ID'"}],"decryption":"none"}}],"outbounds":[{"protocol":"freedom"}]}' >srv/c.json
 srv/xray run -c srv/c.json >srv/log 2>&1 &
+# A slow emulator says that its own launcher does not answer, and that box would cover the app.
+adb shell settings put global hide_error_dialogs 1
+adb shell am force-stop com.google.android.apps.nexuslauncher; sleep 10
 adb install -g dist/*universal.apk
 adb shell appops set $APP ACTIVATE_VPN allow
 adb logcat -c
 adb shell am start -W -n $APP/.MainActivity
+sees "Accounts" 20 || { adb shell input keyevent KEYCODE_HOME; sleep 3; adb shell am start -W -n $APP/.MainActivity; }
 check "the app opens" sees "Accounts" 40
 shot 1-first
 check "accounts tab" tap "Accounts"
