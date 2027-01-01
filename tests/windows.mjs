@@ -1,0 +1,58 @@
+// Opens the packed app and uses it like a person: add a config, connect, surf, disconnect. node tests/windows.mjs <app folder> <folder for pictures>
+// It switches the system proxy of this computer on and puts it back.
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+const dir = resolve(process.argv[2]), shots = resolve(process.argv[3]), sleep = t => new Promise(r => setTimeout(r, t));
+writeFileSync(join(dir, 'portable.txt'), '');
+const proxy = () => ['ProxyEnable', 'ProxyServer', 'ProxyOverride', 'AutoConfigURL'].map(n => { try { return execFileSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings', '/v', n], { stdio: 'pipe' }).toString().trim(); } catch { return ''; } }).join('\n');
+const before = proxy(), ID = 'b831381d-6324-4d53-ad4f-8cda48b30811', PORT = 23456, LOG = join(shots, 'server.log');
+let bad = 0;
+process.on('uncaughtException', e => { console.log('FAIL ', String(e.message).slice(0, 300)); app.kill(); server.kill(); process.exit(1); });
+const check = (name, ok, saw = '') => { console.log(ok ? 'PASS ' : 'FAIL ', name, ok ? '' : saw); if (!ok) bad++; };
+writeFileSync(join(shots, 'server.json'), JSON.stringify({ log: { access: LOG }, inbounds: [{ listen: '127.0.0.2', port: PORT, protocol: 'vless', settings: { clients: [{ id: ID }], decryption: 'none' } }], outbounds: [{ protocol: 'freedom', settings: { finalRules: [{ action: 'allow' }] } }] }));
+const server = spawn(join(dir, 'core/xray.exe'), ['run', '-c', join(shots, 'server.json')], { stdio: 'ignore' });
+const app = spawn(join(dir, 'AlirewaVPN.exe'), [], { env: { ...process.env, ALIREWA_DEBUG: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' } });
+const stop = setTimeout(() => { console.log('FAIL  took too long'); app.kill(); server.kill(); process.exit(1); }, 110000);
+let page;
+for (let i = 0; i < 80 && !page; i++) { await sleep(500); page = await fetch('http://127.0.0.1:9333/json').then(r => r.json()).then(all => all.find(x => x.url.startsWith('https://alirewa.example'))).catch(() => null); }
+if (!page) { console.log('FAIL  the window did not open'); app.kill(); server.kill(); process.exit(1); }
+const ws = new WebSocket(page.webSocketDebuggerUrl), wait = {}; let n = 0;
+await new Promise(r => { ws.onopen = r; });
+ws.onmessage = e => { const d = JSON.parse(e.data); wait[d.id]?.(d.result); if (d.method === 'Runtime.exceptionThrown') check('no script errors', false, JSON.stringify(d.params).slice(0, 400)); };
+const cdp = (method, params = {}) => new Promise(r => { wait[++n] = r; ws.send(JSON.stringify({ id: n, method, params })); });
+const js = async code => (await cdp('Runtime.evaluate', { expression: `(async () => { try { return await (${code}) } catch (e) { return 'ERR ' + e.message } })()`, awaitPromise: true, returnByValue: true })).result?.value;
+const shot = async name => writeFileSync(join(shots, `${name}.png`), Buffer.from((await cdp('Page.captureScreenshot')).data, 'base64'));
+const until = async (code, t = 20000) => { for (const end = Date.now() + t; Date.now() < end; await sleep(300)) if (await js(code) === true) return true; return false; };
+const power = () => js(`(ACT.tab({ tab: 'home' }), document.querySelector('.go').click())`);
+await cdp('Runtime.enable');
+check('the page is ready', await until(`!!document.querySelector('.go')`));
+const info = await js('N.info()');
+check('it knows itself', info?.platform === 'windows' && /^Xray \d/.test(info.core), JSON.stringify(info));
+check('a wrong certificate is refused', /^ERR/.test(await js(`N.http({ url: 'https://www.wikipedia.org/', ip: '1.1.1.1' }).then(r => r.status)`)));
+check('a request to a chosen address', await js(`N.http({ url: 'https://www.cloudflare.com/cdn-cgi/trace', ip: '104.16.124.96' }).then(r => r.status)`) === 200);
+await js(`N.save({ text: '{"a":"سلام"}' })`);
+check('the store is read back', await js('N.load()') === '{"a":"سلام"}');
+check('and is not readable on the disk', !readFileSync(join(dir, 'data/store.dat')).includes('"a"'));
+check('a broken config is refused', await js(`N.start({ config: '{"outbounds":[{"protocol":"nope"}]}', mode: 'test', proxy: 1, moz: null })`) === 'ERR core');
+await js(`ACT.source({ key: 'configs' })`);
+const typed = await js(`(() => { const f = document.querySelector('form[data-form="configs"]'); f.elements.text.value = 'vless://${ID}@127.0.0.2:${PORT}?encryption=none&type=tcp&security=none#Test'; f.requestSubmit(); })()`);
+check('a config is added', await until(`S.configs.length === 1`), typed + ' ' + await js(`JSON.stringify([tab, S.source, S.configs, [...document.querySelectorAll('form')].map(f => f.dataset.form), document.querySelector('[data-error]')?.textContent])`));
+check('its speed is measured', (await js(`measure().then(() => S.ms[S.configs[0].id])`)) > 0, await js(`JSON.stringify(S.ms)`));
+await power();
+check('it connects', await until(`phase === 'on'`, 40000), await js(`phase + ' ' + note`));
+await shot('connected');
+check('the system proxy is on', /0x1/.test(proxy()) && /10808/.test(proxy()), proxy());
+check('a site opens through the server', /^20/.test(execFileSync('curl', ['-s', '-m', '20', '-o', 'NUL', '-w', '%{http_code}', '-x', 'http://127.0.0.1:10808', 'https://www.cloudflare.com/cdn-cgi/trace']).toString()) && readFileSync(LOG, 'utf8').includes('cloudflare.com'));
+check('no keys are left on the disk', !existsSync(join(dir, 'data/config.json')));
+await power();
+check('it disconnects', await until(`phase === 'off'`));
+check('the proxy is as before', proxy() === before, `${before}\n---\n${proxy()}`);
+await power(); await until(`phase === 'on'`, 40000);
+execFileSync('taskkill', ['/f', '/pid', String(app.pid)]); await sleep(2500);
+check('the core ends when the app is killed', !/xray/i.test(execFileSync('tasklist', ['/fi', `PID ne ${server.pid}`, '/fi', 'IMAGENAME eq xray.exe']).toString()));
+const again = spawn(join(dir, 'AlirewaVPN.exe'), ['--boot']); await sleep(4000);
+check('and the next start puts the proxy back', proxy() === before, `${before}\n---\n${proxy()}`);
+execFileSync('taskkill', ['/f', '/pid', String(again.pid)]); server.kill(); clearTimeout(stop);
+if (existsSync(join(dir, 'data/debug.log'))) console.log(readFileSync(join(dir, 'data/debug.log'), 'utf8').slice(0, 1500));
+console.log(bad ? `${bad} FAILED` : 'ALL PASSED'); process.exit(bad ? 1 : 0);

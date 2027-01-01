@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' }
+// The version comes from the tag in CI, the key from secrets; without a key the build is signed for testing only.
+def version = System.getenv('APP_VERSION') ?: '0.1.0'
+def (major, minor, patch) = version.tokenize('.')*.toInteger()
+def key = System.getenv('KEYSTORE_FILE')
+android {
+  namespace 'ir.alirewa.vpn'
+  compileSdk 36
+  defaultConfig {
+    applicationId 'ir.alirewa.vpn'
+    minSdk 24
+    targetSdk 36
+    versionCode major * 10000 + minor * 100 + patch
+    versionName version
+  }
+  signingConfigs { if (key) release { storeFile file(key); storePassword System.getenv('KEYSTORE_PASSWORD'); keyAlias 'alirewa'; keyPassword System.getenv('KEYSTORE_PASSWORD') } }
+  buildTypes { release { minifyEnabled false; signingConfig key ? signingConfigs.release : signingConfigs.debug } }
+  splits { abi { enable true; reset(); include 'arm64-v8a', 'armeabi-v7a', 'x86_64'; universalApk true } }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  sourceSets { main { assets.srcDirs = ['src/main/assets', "$buildDir/ui"] } }
+  packagingOptions { jniLibs { useLegacyPackaging true } }
+  lint { abortOnError true; disable 'GradleDependency', 'NewerVersionAvailable', 'AndroidGradlePluginVersion' }
+}
+tasks.register('copyUi', Copy) { from '../../ui'; into "$buildDir/ui/ui" }
+preBuild.dependsOn copyUi
+dependencies {
+  implementation files('libs/libv2ray.aar')
+  implementation 'androidx.webkit:webkit:1.14.0'
+}
