@@ -59,7 +59,7 @@ No Alirewa panel? Open **Configs** and paste any link: VLESS, VMess, Trojan, Sha
 - **Clean Cloudflare addresses.** It tests them from your own internet and makes configs for the best ones. This needs a server with a domain behind Cloudflare.
 - **Iranian sites go direct**, so banks and local sites keep working. You can add sites of your own.
 - **Choose the apps** that use the VPN, on Android.
-- **System proxy or the whole computer**, on Windows.
+- **Three modes on Windows:** a plain proxy for the programs you choose, the system proxy, or TUN for the whole computer.
 - Ad blocking, split connection start, DNS choice, IPv6, MTU, sharing with your home network, and a backup file.
 - A quick settings button and Android TV support.
 - English and Persian, dark and light.

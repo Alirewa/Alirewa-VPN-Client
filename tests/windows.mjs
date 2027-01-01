@@ -51,6 +51,10 @@ check('no keys are left on the disk', !existsSync(join(dir, 'data/config.json'))
 await power();
 const left = Date.now(); check('it disconnects', await until(`N.status().then(s => !s.running && phase === 'off')`) && Date.now() - left < 2500, `${Date.now() - left} ms`);
 check('the proxy is as before', proxy() === before, `${before}\n---\n${proxy()}`);
+await js(`ACT.mode({ key: 'local' })`); await power();
+check('the plain proxy connects', await until(`phase === 'on'`, 40000) && /^20/.test(execFileSync('curl', ['-s', '-m', '20', '-o', 'NUL', '-w', '%{http_code}', '-x', 'http://127.0.0.1:10808', 'https://www.cloudflare.com/cdn-cgi/trace']).toString()));
+check('and leaves the system proxy alone', proxy() === before, `${before}\n---\n${proxy()}`);
+await power(); await until(`phase === 'off'`); await js(`ACT.mode({ key: 'proxy' })`);
 await power(); await until(`phase === 'on'`, 40000);
 execFileSync('taskkill', ['/f', '/pid', String(app.pid)]); await sleep(2500);
 check('the core ends when the app is killed', !/xray/i.test(execFileSync('tasklist', ['/fi', `PID ne ${server.pid}`, '/fi', 'IMAGENAME eq xray.exe']).toString()));
