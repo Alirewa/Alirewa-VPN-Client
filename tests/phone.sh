@@ -18,6 +18,9 @@ PY
 }
 sees() { for _ in $(seq "${2:-15}"); do at "$1" >/dev/null && return 0; sleep 1; done; return 1; }
 tap() { local p; for _ in $(seq 10); do p=$(at "$1") && { adb shell input tap $p; sleep 1; return 0; }; sleep 1; done; return 1; }
+# A slow emulator loses a touch now and then: touch again until the next thing is there.
+leads() { local _; for _ in 1 2 3 4; do tap "$1" && sees "$2" 5 && return 0; done; shot "lost-${1//[^A-Za-z]/}"; return 1; }
+keyboard() { adb shell dumpsys input_method | grep -q "mInputShown=true"; }
 shot() { adb exec-out screencap -p >"shots/$1.png"; }
 vpn() { adb shell dumpsys connectivity | grep -q "VPN CONNECTED\|type: VPN\[.*CONNECTED"; }
 off() { for _ in $(seq 15); do vpn || return 0; sleep 1; done; return 1; }
@@ -27,7 +30,6 @@ echo '{"log":{"access":"'"$PWD"'/srv/access.log"},"inbounds":[{"listen":"0.0.0.0
 srv/xray run -c srv/c.json >srv/log 2>&1 &
 # A slow emulator says that its own launcher does not answer, and that box would cover the app.
 adb shell settings put global hide_error_dialogs 1
-adb shell am force-stop com.google.android.apps.nexuslauncher; sleep 10
 adb install -g dist/*universal.apk
 adb shell appops set $APP ACTIVATE_VPN allow
 adb logcat -c
@@ -35,12 +37,13 @@ adb shell am start -W -n $APP/.MainActivity
 sees "Accounts" 20 || { adb shell input keyevent KEYCODE_HOME; sleep 3; adb shell am start -W -n $APP/.MainActivity; }
 check "the app opens" sees "Accounts" 40
 shot 1-first
-check "accounts tab" tap "Accounts"
-check "configs" tap "Configs.*"
-check "the field" tap ".*subscription link, or the text of a file.*|vless://"
+FIELD=".*subscription link, or the text of a file.*|vless://"
+check "accounts tab" leads "Accounts" "Configs.*"
+check "configs" leads "Configs.*" "$FIELD"
+check "the field" tap "$FIELD"
 adb shell "input text 'vless://$ID@10.0.2.2:23456?encryption=none&type=tcp&security=none#Test'"
-adb shell input keyevent KEYCODE_BACK; sleep 1
-check "add" tap "Add"
+sleep 2; keyboard && adb shell input keyevent KEYCODE_BACK; sleep 1
+check "add" leads "Add" "Connect"
 shot 2-added
 check "connect" tap "Connect"
 check "it says connected" sees "Connected|You are connected.*" 30
@@ -51,7 +54,7 @@ check "a site opens through the server" bash -c 'grep -q ^HTTP/1 shots/trace.txt
 check "disconnect" tap "Disconnect"
 check "the vpn is gone" off
 check "connect again" tap "Connect"; check "it says connected again" sees "Connected" 30; check "disconnect again" tap "Disconnect"; check "the vpn is gone again" off
-check "settings" tap "Settings"; check "routing" tap "Routing.*"; check "iranian sites" sees "Iranian sites go direct.*"; shot 5-routing
+check "settings" leads "Settings" "Routing.*"; check "routing" leads "Routing.*" "Iranian sites go direct.*"; shot 5-routing
 adb shell input keyevent KEYCODE_BACK; check "back goes to settings" sees "DNS"
 shot 4-off
 check "no crash" bash -c "! adb logcat -d | grep -A12 'FATAL EXCEPTION\|Fatal signal' | grep -B2 -A12 $APP"
