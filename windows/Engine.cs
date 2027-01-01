@@ -18,7 +18,7 @@ namespace Alirewa
         readonly IntPtr job;
         Process core;
         Mozilla mozilla;
-        bool proxied;
+        bool proxied, tun;
         public long Since { get; private set; }
         public string Error { get; private set; } = "";
         public bool Running => core != null && !core.HasExited;
@@ -59,7 +59,7 @@ namespace Alirewa
                 Error = "";
                 try { File.Delete(LogFile); } catch (IOException) { }
                 if (a["moz"] is Dictionary<string, object> m) mozilla = new Mozilla(m);
-                string config = (string)a["config"];
+                string config = (string)a["config"]; tun = (string)a["mode"] == "tun";
                 var p = core = Run(config, "config.json");
                 try
                 {
@@ -82,7 +82,7 @@ namespace Alirewa
             mozilla?.Dispose(); mozilla = null;
             var p = core; core = null;
             if (p == null) return;
-            if (!p.HasExited) { Ask(p); if (!p.WaitForExit(4000)) try { p.Kill(); p.WaitForExit(2000); } catch (InvalidOperationException) { } }
+            if (!p.HasExited) { if (tun) Ask(p); if (!p.WaitForExit(tun ? 2000 : 0)) try { p.Kill(); p.WaitForExit(2000); } catch (InvalidOperationException) { } }
             p.Dispose();
         }
 

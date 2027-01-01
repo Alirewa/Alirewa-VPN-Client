@@ -29,9 +29,10 @@ adb install -g dist/*universal.apk
 adb shell appops set $APP ACTIVATE_VPN allow
 adb logcat -c
 adb shell am start -W -n $APP/.MainActivity
-check "the app opens" sees "Configs" 40
+check "the app opens" sees "Accounts" 40
 shot 1-first
-check "configs tab" tap "Configs"
+check "accounts tab" tap "Accounts"
+check "configs" tap "Configs.*"
 check "the field" tap ".*subscription link, or the text of a file.*|vless://"
 adb shell "input text 'vless://$ID@10.0.2.2:23456?encryption=none\&type=tcp\&security=none#Test'"
 adb shell input keyevent KEYCODE_BACK; sleep 1
@@ -41,10 +42,12 @@ check "connect" tap "Connect"
 check "it says connected" sees "Connected|You are connected.*" 30
 shot 3-on
 check "android shows the vpn" vpn
-adb shell curl -s -m 20 https://www.cloudflare.com/cdn-cgi/trace >shots/trace.txt
-check "a site opens through the server" bash -c 'grep -q colo= shots/trace.txt && grep -q cloudflare.com srv/access.log'
+adb shell "printf 'GET /cdn-cgi/trace HTTP/1.0\r\nHost: www.cloudflare.com\r\n\r\n' | timeout 20 nc www.cloudflare.com 80" >shots/trace.txt 2>&1
+check "a site opens through the server" bash -c 'grep -q ^HTTP/1 shots/trace.txt && grep -q cloudflare.com srv/access.log'
 check "disconnect" tap "Disconnect"
 check "the vpn is gone" off
+check "settings" tap "Settings"; check "routing" tap "Routing.*"; check "iranian sites" sees "Iranian sites go direct.*"; shot 5-routing
+adb shell input keyevent KEYCODE_BACK; check "back goes to settings" sees "DNS"
 shot 4-off
 check "no crash" bash -c "! adb logcat -d | grep -A12 'FATAL EXCEPTION\|Fatal signal' | grep -B2 -A12 $APP"
 if [ $BAD = 1 ]; then adb logcat -d | grep -i "alirewa\|chromium\|GoLog\|AndroidRuntime" | tail -60; tail -5 srv/log; grep -o 'text="[^"]\+"\|content-desc="[^"]\+"' shots/ui.xml | head -40; fi

@@ -31,11 +31,12 @@ jobs:
         run: XRAY="$PWD/core/xray.exe" node --test "tests/*.test.mjs"
       - run: dotnet build windows -c Release -p:Version=$APP_VERSION
       - run: bash tools/pack-windows.sh core "$XRAY"
+      - name: WebView2
+        run: curl -fsSL --retry 3 -o dist/webview2.exe "https://go.microsoft.com/fwlink/p/?LinkId=2124703" && MSYS_NO_PATHCONV=1 timeout 240 dist/webview2.exe /silent /install || echo "already here"
       - name: The packed app works
         run: node tests/windows.mjs dist/AlirewaVPN dist && rm -rf dist/AlirewaVPN/data dist/AlirewaVPN/portable.txt
       - name: Installer
         run: |
-          curl -fsSL --retry 3 -o dist/webview2.exe "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
           iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"; [[ -e $iscc ]] || choco install innosetup -y --no-progress
           "$iscc" windows/setup.iss
           cd dist && cp -r AlirewaVPN portable && touch portable/portable.txt && 7z a -bso0 "AlirewaVPN-$APP_VERSION-windows-portable.zip" ./portable/*

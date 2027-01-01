@@ -107,6 +107,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent i) { super.onNewIntent(i); String to = of(i); if (!to.isEmpty()) event("link", to); }
 
+    /** Back closes a question or a settings page first, and leaves the app only from Home. */
+    @Override
+    @SuppressWarnings("deprecation")
+    @SuppressLint("GestureBackNavigation")
+    public void onBackPressed() { web.evaluateJavascript("window.__back ? __back() : false", went -> { if (!"true".equals(went)) moveTaskToBack(true); }); }
+
     @Override
     protected void onDestroy() { Vpn.changed = () -> { }; pool.shutdownNow(); web.destroy(); super.onDestroy(); }
 

@@ -35,7 +35,7 @@ await js(`N.save({ text: '{"a":"سلام"}' })`);
 check('the store is read back', await js('N.load()') === '{"a":"سلام"}');
 check('and is not readable on the disk', !readFileSync(join(dir, 'data/store.dat')).includes('"a"'));
 check('a broken config is refused', await js(`N.start({ config: '{"outbounds":[{"protocol":"nope"}]}', mode: 'test', proxy: 1, moz: null })`) === 'ERR core');
-await js(`ACT.source({ key: 'configs' })`);
+await js(`ACT.source({ key: 'configs' }).then(() => ACT.tab({ tab: 'accounts' }))`);
 const typed = await js(`(() => { const f = document.querySelector('form[data-form="configs"]'); f.elements.text.value = 'vless://${ID}@127.0.0.2:${PORT}?encryption=none&type=tcp&security=none#Test'; f.requestSubmit(); })()`);
 check('a config is added', await until(`S.configs.length === 1`), typed + ' ' + await js(`JSON.stringify([tab, S.source, S.configs, [...document.querySelectorAll('form')].map(f => f.dataset.form), document.querySelector('[data-error]')?.textContent])`));
 check('its speed is measured', (await js(`measure().then(() => S.ms[S.configs[0].id])`)) > 0, await js(`JSON.stringify(S.ms)`));
@@ -46,7 +46,7 @@ check('the system proxy is on', /0x1/.test(proxy()) && /10808/.test(proxy()), pr
 check('a site opens through the server', /^20/.test(execFileSync('curl', ['-s', '-m', '20', '-o', 'NUL', '-w', '%{http_code}', '-x', 'http://127.0.0.1:10808', 'https://www.cloudflare.com/cdn-cgi/trace']).toString()) && readFileSync(LOG, 'utf8').includes('cloudflare.com'));
 check('no keys are left on the disk', !existsSync(join(dir, 'data/config.json')));
 await power();
-check('it disconnects', await until(`phase === 'off'`));
+const left = Date.now(); check('it disconnects', await until(`N.status().then(s => !s.running && phase === 'off')`) && Date.now() - left < 2500, `${Date.now() - left} ms`);
 check('the proxy is as before', proxy() === before, `${before}\n---\n${proxy()}`);
 await power(); await until(`phase === 'on'`, 40000);
 execFileSync('taskkill', ['/f', '/pid', String(app.pid)]); await sleep(2500);
