@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The window people see while installing. WPF is part of Windows, so it adds almost nothing to the size. The real work is done by windows/setup.iss, packed inside. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>AlirewaVPN-setup</AssemblyName>
+    <RootNamespace>Alirewa</RootNamespace>
+    <StartupObject>Alirewa.Program</StartupObject>
+    <Product>Alirewa VPN</Product>
+    <AssemblyTitle>Alirewa VPN Setup</AssemblyTitle>
+    <Company>Alirewa</Company>
+    <Copyright>Copyright (c) 2027 Alirewa</Copyright>
+    <Version>0.1.0</Version>
+    <ApplicationIcon>..\windows\app.ico</ApplicationIcon>
+    <ApplicationManifest>..\windows\app.manifest</ApplicationManifest>
+    <DebugType>none</DebugType>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Resource Include="fonts\*.ttf" />
+    <EmbeddedResource Include="..\dist\inner\inner.exe" LogicalName="inner.exe" Condition="Exists('..\dist\inner\inner.exe')" />
+    <EmbeddedResource Include="..\dist\inner\size.txt" LogicalName="size.txt" Condition="Exists('..\dist\inner\size.txt')" />
+  </ItemGroup>
+</Project>

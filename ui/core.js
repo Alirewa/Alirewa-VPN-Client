@@ -183,7 +183,8 @@ const Core = (() => {
 
   // ways: [{tag-less outbound}]; the fastest living one is used when there are several.
   // carrier: an outbound everything else travels through (WARP or Mozilla inside the plan).
-  function build({ ways, carrier, settings, mode, ports, hosts, systemDns, moz, logFile, phone }) {
+  // through: for each way, the outbound it travels in, or nothing. This is how one list holds direct ways and ways inside the plan.
+  function build({ ways, carrier, through = [], settings, mode, ports, hosts, systemDns, moz, logFile, phone }) {
     const set = { ...SETTINGS, ...settings }, tls = o => { const s = o.streamSettings; return s && ['tls', 'reality'].includes(s.security) && !['hysteria', 'mkcp'].includes(s.network) && o.protocol !== 'masque'; };
     const cut = o => { // the first packet goes out in pieces, for filters that read names
       if (!set.split || !tls(o)) return o;
@@ -194,6 +195,7 @@ const Core = (() => {
     const list = ways.map((o, i) => {
       o = { ...cut(o), tag: `way-${i}` };
       if (carrier && !moz) o.streamSettings = { ...o.streamSettings, sockopt: { ...o.streamSettings?.sockopt, dialerProxy: 'carrier' } };
+      else if (through[i]) o.streamSettings = { ...o.streamSettings, sockopt: { ...o.streamSettings?.sockopt, dialerProxy: `carrier-${i}` } };
       return o;
     });
     const many = list.length > 1, to = many ? { balancerTag: 'best' } : { outboundTag: 'way-0' };
@@ -215,7 +217,7 @@ const Core = (() => {
         servers: [...(local.length && near.length ? [{ address: local[0], domains: near, skipFallback: true, tag: 'dns-near' }] : []), DNS[set.dns] || set.dns],
       },
       inbounds,
-      outbounds: [...list, ...(carrier ? [{ ...cut(carrier), tag: 'carrier' }] : []),
+      outbounds: [...list, ...(carrier ? [{ ...cut(carrier), tag: 'carrier' }] : []), ...through.flatMap((o, i) => o ? [{ ...cut(o), tag: `carrier-${i}` }] : []),
         { tag: 'direct', protocol: 'freedom', streamSettings: { sockopt: { domainStrategy: set.ipv6 ? 'UseIP' : 'UseIPv4' } } }, { tag: 'block', protocol: 'blackhole', settings: {} }, { tag: 'dns-out', protocol: 'dns', settings: {} }],
       observatory: { subjectSelector: ['way-'], probeUrl: 'https://www.gstatic.com/generate_204', probeInterval: phone ? '90s' : '45s', enableConcurrency: true },
       routing: {
@@ -277,7 +279,7 @@ const Core = (() => {
   }
 
   const CF = 'https://api.cloudflareclient.com/v0a4471/reg';
-  // A free WARP device for this phone or computer. The person agreed to Cloudflare's terms on the screen before.
+  // A free WARP device for this phone or computer, made with the first connection. The screen names Cloudflare's terms.
   async function warpRegister(native) {
     const headers = { 'User-Agent': 'WARP for Android', 'CF-Client-Version': 'a-6.35-4471', 'Content-Type': 'application/json; charset=UTF-8' };
     const call = async (method, url, body, token) => {
@@ -298,15 +300,18 @@ const Core = (() => {
     return out;
   }
 
-  // Every way into WARP; the app keeps the fastest that answers.
-  function warpWays(w, inside) {
-    const address = [`${w.v4}/32`, `${w.v6}/128`], wg = at => ({ name: `WireGuard ${at.split(':')[1]}`, outbound: wireguard({ key: w.key, peer: w.peer, at, address, reserved: w.reserved }) });
-    const m = w.masque, tls = (ip, port, sni, alpn) => ({ name: `MASQUE ${alpn === 'h2' ? 'TCP' : 'UDP'} ${port}`, outbound: { protocol: 'masque', settings: { address: ip, port }, streamSettings: { network: 'masque', security: 'tls', tlsSettings: { serverName: sni, alpn: [alpn], fingerprint: 'chrome' },
+  // Every way into WARP; the app keeps the fastest that answers. The ways inside the plan come first: they work
+  // where a network drops WARP itself, and a direct one wins by its shorter delay wherever it gets through.
+  // Free accounts get no answer from 162.159.193.0/24. Filters that know WireGuard by its first packet see a QUIC-like one before it.
+  const NOISE = { udp: [{ type: 'noise', settings: { reset: '30-60', noise: [{ type: 'exp', packet: '<b c20000000114><r 20><b 0044d0><r 1200>', delay: '1-3' }, ...Array.from({ length: 6 }, () => ({ rand: '23-911', delay: '0-2' }))] } }] };
+  function warpWays(w, plan = []) {
+    const address = [`${w.v4}/32`, `${w.v6}/128`], wg = (at, noise) => { const outbound = wireguard({ key: w.key, peer: w.peer, at, address, reserved: w.reserved }); if (noise) outbound.streamSettings = { finalmask: NOISE }; return { name: `WireGuard ${at.split(':')[1]}`, outbound }; };
+    const m = w.masque, tls = (port, sni, alpn) => ({ name: `MASQUE ${alpn === 'h2' ? 'TCP' : 'UDP'} ${port}`, outbound: { protocol: 'masque', settings: { address: m.ip || '162.159.198.2', port }, streamSettings: { network: 'masque', security: 'tls', tlsSettings: { serverName: sni, alpn: [alpn], fingerprint: 'chrome' },
       masqueSettings: { warp: { privateKey: m.key, publicKey: m.peer, address: [`${m.v4}/32`, `${m.v6}/128`] } } } } });
     const main = 'consumer-masque.cloudflareclient.com';
-    if (inside) return [wg('162.159.192.1:2408'), ...(m ? [tls('162.159.198.2', 443, main, 'h2')] : [])];
-    return [...(m ? [tls('162.159.198.2', 443, main, 'h2'), tls('162.159.198.2', 8443, 'www.cloudflare.com', 'h2'), tls('162.159.198.2', 443, main, 'h3')] : []),
-      wg('162.159.192.1:2408'), wg('162.159.193.10:500'), wg('188.114.97.3:4500'), wg('162.159.195.5:8854')];
+    return [...plan.map((x, i) => ({ ...wg(['162.159.192.1:2408', '188.114.97.3:4500', '162.159.195.5:8854'][i % 3]), through: x })),
+      wg('162.159.192.1:2408'), wg('162.159.192.1:500', true), wg('188.114.97.3:4500', true), wg('162.159.195.5:8854', true),
+      ...(m ? [tls(443, main, 'h2'), tls(8443, 'www.cloudflare.com', 'h2'), tls(443, main, 'h3')] : [])];
   }
 
   /* ---------- Mozilla, signed in by the person on Mozilla's own page ---------- */

@@ -15,7 +15,7 @@ const REPO = 'https://github.com/Alirewa/Alirewa-VPN-Client';
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 // Everything kept on this device. Nothing of it is sent anywhere but to the services it belongs to.
-let S = { v: 1, lang: 'fa', theme: 'dark', source: 'plan', plan: null, pick: { plan: 'auto', configs: 'auto' }, clean: [], configs: [], subs: [], warp: null, warpIn: false, moz: null, mozIn: false, places: null, place: 'REC', ms: {}, set: {} };
+let S = { v: 1, lang: 'fa', theme: 'dark', source: 'plan', plan: null, pick: { plan: 'auto', configs: 'auto' }, clean: [], configs: [], subs: [], warp: null, warpVia: true, moz: null, mozIn: false, places: null, place: 'REC', ms: {}, set: {} };
 let info = { platform: 'windows', version: '0.0.0' }, tab = 'home', phase = 'off', note = '', since = 0, live = null, speed = { up: 0, down: 0 }, busy = '', found = null, ports = null, running = [], log = null, news = null, tick = 0, turn = 0;
 const L = (fa, en) => S.lang === 'fa' ? fa : en;
 const set = () => ({ ...Core.SETTINGS, ...(phone() && { mode: 'tun' }), ...S.set });
@@ -48,11 +48,18 @@ const configAll = () => S.configs.map(c => ({ ...c, ...(Core.parseMany(c.text)[0
 const list = (src = S.source) => src === 'plan' ? planAll() : src === 'configs' ? configAll() : [];
 const chosen = src => { const all = list(src), one = all.find(x => x.id === S.pick[src]); return one ? [one] : all.slice(0, 40); };
 const ended = () => S.plan?.data && !S.plan.data.active;
-const ready = () => S.source === 'plan' ? !!S.plan && !ended() : S.source === 'warp' ? !!S.warp : S.source === 'mozilla' ? !!S.moz : S.configs.length > 0;
+const ready = () => S.source === 'plan' ? !!S.plan && !ended() : S.source === 'warp' ? true : S.source === 'mozilla' ? !!S.moz : S.configs.length > 0;
 function carrier() { // the one server of the plan that WARP or Mozilla travels in
   const all = chosen('plan');
   if (!all.length || ended()) throw Object.assign(new Error(), { code: 'noplan' });
   return all.slice().sort((a, b) => (S.ms[a.id] > 0 ? S.ms[a.id] : 1e6) - (S.ms[b.id] > 0 ? S.ms[b.id] : 1e6))[0];
+}
+
+// Up to three servers of the plan for WARP, each on another path, so one blocked path does not stop all.
+function helpers() {
+  if (!S.warpVia || !S.plan || ended()) return [];
+  const all = planAll().sort((a, b) => (S.ms[a.id] > 0 ? S.ms[a.id] : 1e6) - (S.ms[b.id] > 0 ? S.ms[b.id] : 1e6)), kind = x => x.via + x.outbound.protocol + x.outbound.streamSettings?.network;
+  return all.filter((x, i) => all.findIndex(y => kind(y) === kind(x)) === i).slice(0, 3);
 }
 
 async function refreshPlan(quiet) {
@@ -104,14 +111,17 @@ async function connect() {
   const mine = ++turn; // a newer press wins over this one
   phase = 'starting'; note = ''; since = 0; draw();
   try {
-    const src = S.source, s = set(), mode = phone() ? 'tun' : s.mode, inside = src === 'warp' ? S.warpIn : src === 'mozilla' && S.mozIn;
+    const src = S.source, s = set(), mode = phone() ? 'tun' : s.mode, inside = src === 'mozilla' && S.mozIn;
     if (mode === 'tun' && !phone() && !info.admin) { phase = 'off'; draw(); return ask('elevate'); }
     const free = await N.free({ n: 5 }), hosts = {};
     ports = { proxy: phone() && !s.lan ? free[0] : s.port, metrics: free[1], moz: free[2], shim: free[3] };
     if (src === 'plan' && S.plan && Date.now() - S.plan.at > 60000) await Promise.race([refreshPlan(true), new Promise(r => setTimeout(r, 4000))]);
     if (src === 'plan' && ended()) throw Object.assign(new Error(), { code: 'ended' });
     let moz = null, base = inside ? carrier() : null;
-    if (src === 'warp') running = Core.warpWays(S.warp, inside);
+    if (src === 'warp') {
+      if (!S.warp) { S.warp = await Core.warpRegister(N); save(); }
+      running = Core.warpWays(S.warp, helpers());
+    }
     else if (src === 'mozilla') {
       S.moz = { ...S.moz, ...await Core.mozFresh(N, S.moz) };
       const pass = await Core.mozPass(N, S.moz); S.moz = { ...S.moz, quota: pass.quota, left: pass.left, reset: pass.reset };
@@ -128,11 +138,12 @@ async function connect() {
     for (const h of S.plan?.hosts || []) if (h.ip) known.set(h.host.split(':')[0], h.ip);
     const fix = async x => { const name = Core.addressOf(x.outbound); if (Core.isIp(name) || !name) return x; seen[name] ||= Core.resolve(N, name).then(a => a.find(ip => !ip.includes(':')) || a[0] || known.get(name)); const ip = await seen[name]; return ip ? { ...x, outbound: Core.withAddress(x.outbound, ip) } : x; };
     [running, base] = [await Promise.all(running.map(fix)), base && await fix(base)];
-    const config = Core.build({ ways: running.map(x => x.outbound), carrier: base?.outbound, settings: s, mode, ports, hosts, systemDns: info.dns, moz: !!moz, logFile: info.logFile, phone: phone() });
+    const through = (await Promise.all(running.map(x => x.through && fix(x.through)))).map(x => x?.outbound);
+    const config = Core.build({ ways: running.map(x => x.outbound), through, carrier: base?.outbound, settings: s, mode, ports, hosts, systemDns: info.dns, moz: !!moz, logFile: info.logFile, phone: phone() });
     if (mine !== turn) return;
     await N.start({ config: JSON.stringify(config), mode, proxy: ports.proxy, metrics: ports.metrics, moz, mtu: s.mtu, ipv6: s.ipv6, apps: s.apps, appsMode: s.appsMode, label: title() });
     if (mine !== turn) return;
-    S.last = { source: src, ports, names: running.map(x => ({ id: x.id, name: x.name, country: x.country, via: x.via })) }; save();
+    S.last = { source: src, ports, names: running.map(x => ({ through: !!x.through, id: x.id, name: x.name, country: x.country, via: x.via })) }; save();
     since = Date.now(); live = null; speed = { up: 0, down: 0 };
     watch();
   } catch (e) { if (mine === turn) { phase = 'off'; note = why(e); draw(); } }
@@ -236,7 +247,7 @@ function serverCard() {
 }
 function usageCard() {
   const tile = (pic, about, name, more = '') => `<button type="button" class="tile" data-act="tab" data-tab="accounts">${pic}<span class="grow"><span class="small">${about}</span><strong class="num">${name}</strong>${more ? `<span class="small num">${more}</span>` : ''}</span>${icon('next', 'turn')}</button>`, disc = k => `<span class="disc">${icon(k)}</span>`;
-  if (S.source === 'warp') return tile(disc('cloud'), L('روش اتصال', 'Connect with'), 'WARP', L('رایگان و بدون سقف حجم', 'Free, no data limit'));
+  if (S.source === 'warp') return tile(disc('cloud'), L('روش اتصال', 'Connect with'), 'WARP', phase === 'on' && running[live?.best]?.through ? L('از داخل اشتراک شما', 'Inside your plan') : L('رایگان و بدون سقف حجم', 'Free, no data limit'));
   if (S.source === 'mozilla') return S.moz?.quota ? tile(ring(S.moz.left / S.moz.quota), L('حجم باقی‌مانده', 'Data left'), size(S.moz.left), L(`از ${size(S.moz.quota)} این ماه`, `of ${size(S.moz.quota)} this month`)) : tile(disc('user'), L('روش اتصال', 'Connect with'), 'Mozilla');
   if (S.source === 'configs') return tile(disc('file'), L('روش اتصال', 'Connect with'), SOURCES.configs(), L(`${num(S.configs.length)} کانفیگ`, `${S.configs.length} ${S.configs.length === 1 ? "config" : "configs"}`));
   const d = S.plan.data, left = Core.planLeft(d), days = left.days === null ? L('بدون تاریخ پایان', 'no end date') : L(`${num(left.days)} روز باقی‌مانده`, `${left.days} ${left.days === 1 ? 'day' : 'days'} left`);
@@ -263,10 +274,10 @@ const addForm = () => `<form class="card" data-form="plan" novalidate><h2>${L('�
   <div class="btns"><button class="btn" type="submit">${L('افزودن', 'Add')}</button><button class="btn btn--quiet" type="button" data-act="paste">${icon('paste')}${L('چسباندن', 'Paste')}</button></div></form>`;
 const insideRow = (key, on) => line(L('از داخل اشتراک من', 'Through my plan'), L('برای زمانی که مستقیم وصل نمی‌شود. از حجم اشتراک شما کم می‌شود.', 'For when the direct way is blocked. Uses the data of your plan.'), sw(on, key, L('از داخل اشتراک من', 'Through my plan'), !S.plan || phase !== 'off'));
 function warpCard() {
-  if (!S.warp) return `<section class="card"><h2>${L('WARP رایگان کلودفلر', 'Free Cloudflare WARP')}</h2><p class="note">${L('ایمیل و ثبت‌نام نمی‌خواهد. با زدن این دکمه یک دستگاه بی‌نام نزد کلودفلر ساخته می‌شود و شرایط استفادهٔ کلودفلر را قبول می‌کنید.', 'No email or sign-up. This button makes a nameless device at Cloudflare and accepts Cloudflare’s terms.')}</p>
-    <div class="btns"><button type="button" class="btn" data-act="warp-new" ${busy ? 'disabled' : ''}>${busy === 'warp' ? icon('refresh', 'spin') : ''}${L('می‌پذیرم، ساخته شود', 'Accept and set up')}</button><button type="button" class="btn btn--quiet" data-act="open" data-url="https://www.cloudflare.com/application/terms/">${L('شرایط کلودفلر', 'Cloudflare terms')}</button></div></section>`;
-  return `<section class="card list">${insideRow('warp-in', S.warpIn)}${line(L('روش‌ها', 'Ways'), L('برنامه هر بار چند راه را امتحان می‌کند و سریع‌ترین را نگه می‌دارد', 'The app tries several ways and keeps the fastest'), `<span class="small num">${num(Core.warpWays(S.warp, S.warpIn).length)}</span>`)}
-    <button type="button" class="row" data-act="ask" data-what="warp-off"><span class="grow bad">${L('حذف این دستگاه WARP', 'Remove this WARP device')}</span>${icon('trash')}</button></section>`;
+  return `<section class="card"><p class="note">${L('رایگان است و ثبت‌نام نمی‌خواهد. کافی است دکمهٔ اتصال را بزنید.', 'Free, without sign-up. Just press connect.')}</p>
+    <p class="small">${L('با اولین اتصال، یک دستگاه بی‌نام نزد کلودفلر ساخته می‌شود و استفاده از آن تابع', 'The first connection makes a nameless device at Cloudflare. Using it follows')} <button type="button" class="link link--in" data-act="open" data-url="https://www.cloudflare.com/application/terms/">${L('شرایط کلودفلر', 'Cloudflare’s terms')}</button>${L(' است.', '.')}</p></section>
+  <section class="card list">${line(L('کمک گرفتن از اشتراک من', 'Help from my plan'), S.plan ? L('اگر اینترنت شما WARP را بسته باشد، از داخل سرور خودتان وصل می‌شود. فقط در این حالت از حجم اشتراک کم می‌شود.', 'Where your network blocks WARP, it connects inside your own server. Only then it uses the data of your plan.') : L('پس از افزودن اشتراک، این گزینه فعال می‌شود.', 'Add your subscription to use this.'), sw(S.warpVia, 'warp-in', L('کمک گرفتن از اشتراک من', 'Help from my plan'), !S.plan || phase !== 'off'))}
+    ${S.warp ? `<button type="button" class="row" data-act="ask" data-what="warp-off"><span class="grow">${L('ساخت دستگاه تازهٔ WARP', 'Make a new WARP device')}</span>${icon('refresh')}</button>` : ''}</section>`;
 }
 function mozCard() {
   if (!S.moz) return `<section class="card"><h2>${L('VPN فایرفاکس موزیلا', 'Mozilla’s Firefox VPN')}</h2><p class="note">${L('با حساب رایگان موزیلا کار می‌کند و سهمیهٔ ماهانه دارد. رمز شما فقط در صفحهٔ خود موزیلا وارد می‌شود.', 'Works with a free Mozilla account and has a monthly allowance. Your password is typed only on Mozilla’s own page.')}</p>
@@ -283,19 +294,19 @@ const SCREENS = {
     const moz = S.source === 'mozilla', all = list(), auto = S.pick[S.source] === 'auto' || !all.some(x => x.id === S.pick[S.source]), site = all.some(x => Core.webHost(x.outbound));
     const row = (id, on, pic, name, about, right) => `<button type="button" class="row" role="radio" aria-checked="${on}" data-act="pick" data-id="${esc(id)}">${pic}<span class="grow"><strong><bdi>${esc(name)}</bdi></strong>${about ? `<span class="small">${esc(about)}</span>` : ''}</span>${right}<span class="radio"></span></button>`;
     const test = `<button type="button" class="link" data-act="measure" ${busy ? 'disabled' : ''}>${icon(busy === 'measure' ? 'refresh' : 'gauge', busy === 'measure' ? 'spin' : '')}${L('تست پینگ', 'Test delay')}</button>`;
-    const open = Object.keys(SOURCES).filter(k => k === S.source || { plan: S.plan, warp: S.warp, mozilla: S.moz, configs: S.configs.length }[k]), places = [...new Set(all.map(where))];
+    const open = Object.keys(SOURCES).filter(k => k === S.source || { plan: S.plan, warp: true, mozilla: S.moz, configs: S.configs.length }[k]), places = [...new Set(all.map(where))];
     return `<div class="page">${head(L('سرورها', 'Servers'))}
       ${open.length > 1 ? `<div class="tabs" role="group" aria-label="${L('روش اتصال', 'Connect with')}">${open.map(k => `<button type="button" data-act="source" data-key="${k}" aria-pressed="${S.source === k}">${SOURCES[k]()}</button>`).join('')}</div>` : ''}
       ${moz && S.moz ? (S.places ? group(L('کشورها', 'Locations'), `<div class="card list" role="radiogroup">${S.places.map(p => row(p.code, S.place === p.code, p.code === 'REC' ? icon('auto') : flag(p.code), p.code === 'REC' ? L('پیشنهاد موزیلا', 'Mozilla’s choice') : country(p.code), '', '')).join('')}</div>`) : `<section class="card"><p class="note">${L('فهرست کشورها هنوز دریافت نشده است.', 'The list of places is not loaded yet.')}</p><button type="button" class="btn" data-act="places">${L('دریافت', 'Load')}</button></section>`)
       : all.length ? group(L('خودکار', 'Automatic'), `<div class="card list" role="radiogroup">${row('auto', auto, icon('auto'), L('سریع‌ترین سرور', 'Fastest server'), L('اگر یکی قطع شد، به سرور بعدی می‌رود', 'Moves to the next one when a server stops'), '')}</div>`)
         + places.map((p, i) => group(esc(p) || SOURCES[S.source](), `<div class="card list" role="radiogroup">${all.filter(x => where(x) === p).map(x => row(x.id, !auto && S.pick[S.source] === x.id, x.country ? flag(x.country) : icon('globe'), x.name, '', delay(x.id))).join('')}</div>`, i ? '' : test)).join('')
-      : S.source === 'warp' && S.warp ? `<section class="card"><p class="note">${L('WARP خودکار نزدیک‌ترین سرور کلودفلر را انتخاب می‌کند.', 'WARP chooses Cloudflare’s nearest server itself.')}</p></section>`
+      : S.source === 'warp' ? `<section class="card"><p class="note">${L('WARP خودکار نزدیک‌ترین سرور کلودفلر را انتخاب می‌کند.', 'WARP chooses Cloudflare’s nearest server itself.')}</p></section>`
       : `<section class="card list">${go('accounts', 'user', L('هنوز سروری وجود ندارد', 'No server yet'), L('اشتراک یا کانفیگ خود را اضافه کنید', 'Add your subscription or configs'))}</section>`}
       ${site && !moz ? `<section class="card list">${go('set-clean', 'cloud', L('آی‌پی تمیز کلودفلر', 'Clean Cloudflare IPs'), L('برای وقتی که سرورها پاسخ نمی‌دهند', 'For when the servers do not answer'))}</section>` : ''}</div>`;
   },
   accounts() {
     const d = S.plan?.data, left = d && Core.planLeft(d), no = L('اضافه نشده', 'Not added');
-    const about = { plan: !d ? no : ended() ? L('تمام شده', 'Used up') : `${left.data === null ? L('حجم نامحدود', 'Unlimited data') : L(`${size(left.data)} باقی‌مانده`, `${size(left.data)} left`)}`, warp: S.warp ? L('آماده', 'Ready') : L('رایگان، بدون ثبت‌نام', 'Free, no sign-up'), mozilla: S.moz ? L('وارد شده‌اید', 'Signed in') : L('با حساب رایگان موزیلا', 'With a free Mozilla account'), configs: S.configs.length ? L(`${num(S.configs.length)} کانفیگ`, `${S.configs.length} ${S.configs.length === 1 ? "config" : "configs"}`) : L('vless، vmess، trojan، wireguard و لینک اشتراک', 'vless, vmess, trojan, wireguard, subscription links') };
+    const about = { plan: !d ? no : ended() ? L('تمام شده', 'Used up') : `${left.data === null ? L('حجم نامحدود', 'Unlimited data') : L(`${size(left.data)} باقی‌مانده`, `${size(left.data)} left`)}`, warp: L('رایگان و آماده، بدون ثبت‌نام', 'Free and ready, no sign-up'), mozilla: S.moz ? L('وارد شده‌اید', 'Signed in') : L('با حساب رایگان موزیلا', 'With a free Mozilla account'), configs: S.configs.length ? L(`${num(S.configs.length)} کانفیگ`, `${S.configs.length} ${S.configs.length === 1 ? "config" : "configs"}`) : L('vless، vmess، trojan، wireguard و لینک اشتراک', 'vless, vmess, trojan, wireguard, subscription links') };
     const pic = { plan: 'user', warp: 'cloud', mozilla: 'globe', configs: 'file' };
     return `<div class="page">${head(L('حساب‌ها', 'Accounts'))}${group(L('روش اتصال', 'Connect with'), `<div class="card list" role="radiogroup">${Object.entries(SOURCES).map(([k, f]) => `<button type="button" class="row" role="radio" aria-checked="${S.source === k}" data-act="source" data-key="${k}">${icon(pic[k])}<span class="grow"><strong>${f()}</strong><span class="small num">${about[k]}</span></span><span class="radio"></span></button>`).join('')}</div>`)}
       ${S.source === 'plan' ? planCard() : S.source === 'warp' ? warpCard() : S.source === 'mozilla' ? mozCard() : configForm() + (S.configs.length ? `<section class="card list">${S.subs.length ? `<button type="button" class="row" data-act="subs">${icon('refresh', busy === 'subs' ? 'spin' : '')}<span class="grow">${L('به‌روز کردن لینک‌های اشتراک', 'Update the subscription links')}</span></button>` : ''}<button type="button" class="row" data-act="ask" data-what="config-one">${icon('trash')}<span class="grow">${L('حذف کانفیگ انتخاب‌شده', 'Delete the chosen config')}</span></button><button type="button" class="row" data-act="ask" data-what="config-all">${icon('trash')}<span class="grow bad">${L('حذف همه', 'Delete all')}</span></button></section>` : '')}</div>`;
@@ -352,8 +363,8 @@ function draw() {
 
 const ASK = {
   elevate: () => [L('اجازهٔ مدیر لازم است', 'Administrator is needed'), L('حالت TUN یک کارت شبکه می‌سازد. برنامه بسته می‌شود و با اجازهٔ مدیر دوباره باز می‌شود.', 'TUN adds a network card. The app closes and opens again as administrator.'), L('باز کردن', 'Open as administrator'), () => N.elevate()],
-  'plan-off': () => [L('اشتراک حذف شود؟', 'Remove the subscription?'), L('فقط از روی همین دستگاه پاک می‌شود. با شناسه دوباره می‌توانید آن را اضافه کنید.', 'Only from this device. You can add it again with the ID.'), L('حذف', 'Remove'), () => { S.plan = null; S.clean = []; S.warpIn = S.mozIn = false; }],
-  'warp-off': () => [L('دستگاه WARP حذف شود؟', 'Remove the WARP device?'), L('کلید آن از این دستگاه پاک می‌شود. هر زمان بخواهید می‌توانید دستگاه تازه‌ای بسازید.', 'Its key is deleted here. You can make a new one at any time.'), L('حذف', 'Remove'), () => { S.warp = null; }],
+  'plan-off': () => [L('اشتراک حذف شود؟', 'Remove the subscription?'), L('فقط از روی همین دستگاه پاک می‌شود. با شناسه دوباره می‌توانید آن را اضافه کنید.', 'Only from this device. You can add it again with the ID.'), L('حذف', 'Remove'), () => { S.plan = null; S.clean = []; S.mozIn = false; }],
+  'warp-off': () => [L('دستگاه تازه ساخته شود؟', 'Make a new device?'), L('کلید فعلی پاک می‌شود و با اتصال بعدی، کلید تازه‌ای ساخته می‌شود.', 'The key you have is deleted and the next connection makes a new one.'), L('ساخت', 'Make'), () => { S.warp = null; }],
   'moz-off': () => [L('از موزیلا خارج می‌شوید؟', 'Sign out of Mozilla?'), L('ورود ذخیره‌شده از این دستگاه پاک می‌شود.', 'The saved sign-in is deleted from this device.'), L('خروج', 'Sign out'), () => { S.moz = null; S.places = null; S.place = 'REC'; }],
   'config-one': () => { const c = S.configs.find(x => x.id === S.pick.configs); return c ? [L('این کانفیگ حذف شود؟', 'Delete this config?'), esc(c.name), L('حذف', 'Delete'), () => { S.configs = S.configs.filter(x => x !== c); S.pick.configs = 'auto'; }] : [L('کانفیگی انتخاب نشده', 'No config is chosen'), L('ابتدا یکی را از فهرست انتخاب کنید.', 'Choose one in the list first.'), '', null]; },
   'config-all': () => [L('همهٔ کانفیگ‌ها حذف شوند؟', 'Delete every config?'), L(`${num(S.configs.length)} کانفیگ و لینک‌های اشتراکشان پاک می‌شوند. اشتراک شما باقی می‌ماند.`, `${S.configs.length} configs and their links are deleted. Your own plan stays.`), L('حذف همه', 'Delete all'), () => { S.configs = []; S.subs = []; S.pick.configs = 'auto'; }],
@@ -385,8 +396,7 @@ const ACT = {
   pick: async d => { S.source === 'mozilla' ? S.place = d.id : S.pick[S.source] = d.id; save(); draw(); if (phase !== 'off') { await disconnect(); connect(); } },
   refresh: async () => { busy = 'plan'; draw(); await refreshPlan(); busy = ''; draw(); },
   paste: async (d, b) => { const text = await N.paste(), x = b.closest('form').elements.text; if (!text) return toast(L('چیزی کپی نشده است.', 'Nothing was copied.')); x.value = text.trim(); b.closest('form').requestSubmit(); },
-  'warp-in': () => { S.warpIn = !S.warpIn; save(); draw(); }, 'moz-inside': () => { S.mozIn = !S.mozIn; save(); draw(); },
-  'warp-new': async () => { busy = 'warp'; draw(); S.warp = await Core.warpRegister(N); save(); },
+  'warp-in': () => { S.warpVia = !S.warpVia; save(); draw(); }, 'moz-inside': () => { S.mozIn = !S.mozIn; save(); draw(); },
   'moz-in': async () => { busy = 'moz'; draw(); const go = await Core.mozSignIn(), answer = await N.signin({ url: go.url }); if (!answer) return; S.moz = await Core.mozFinish(N, go, answer); S.places = await Core.mozServers(N).catch(() => null); save(); },
   places: async () => { S.places = await Core.mozServers(N); save(); },
   subs: async () => { busy = 'subs'; draw(); for (const url of S.subs) await addConfigs(url); },
@@ -398,7 +408,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
   const act = b.dataset.act;
   if (act.startsWith('flip:')) { const k = act.slice(5); S.set = { ...S.set, [k]: !set()[k] }; save(); return draw(); }
-  const mine = ['warp-new', 'moz-in', 'places', 'subs'].includes(act);
+  const mine = ['moz-in', 'places', 'subs'].includes(act);
   try { await ACT[act](b.dataset, b); } catch (err) { if (act !== 'restore') toast(why(err)); else toast(L('این فایل پشتیبان نیست.', 'This is not a backup file.')); }
   if (mine) { busy = ''; draw(); } else if (act === 'restore') draw();
 });
@@ -435,6 +445,7 @@ async function checkNews() { // only asks GitHub for the newest version number
   info = await N.info({});
   const text = await N.load();
   if (text) { try { S = { ...S, ...JSON.parse(text) }; } catch { /* a broken file starts fresh */ } } else S.lang = /^fa/.test(info.lang || 'fa') ? 'fa' : 'en';
+  if (info.first) { const x = JSON.parse(info.first); S.lang = x.lang === 'en' ? 'en' : 'fa'; S.set = { ...S.set, iran: !!x.iran }; save(); }
   N.info({ theme: S.theme });
   N.on('link', open); window.__back = () => { const d = $('#ask'); if (d.open) d.close(); else if (tab !== 'home') ACT.tab({ tab: tab.startsWith('set-') || phone() && ['logs', 'about'].includes(tab) ? 'settings' : 'home' }); else return false; return true; }; N.on('status', () => watch());
   const now = await N.status();

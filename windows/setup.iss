@@ -1,4 +1,5 @@
-; The installer. It installs for the current person only, so it needs no administrator.
+; Copies the files and can remove them again, for the current person only, so it needs no administrator.
+; People see the window in setup/ instead, which runs this one silently.
 #define Version GetEnv("APP_VERSION")
 [Setup]
 AppId={{6E0B7C0E-5B2E-4C43-9D0B-A1E2E7A0B6C1}
@@ -14,14 +15,16 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-OutputDir=..\dist
-OutputBaseFilename=AlirewaVPN-{#Version}-windows-setup
+OutputDir=..\dist\inner
+OutputBaseFilename=inner
 SetupIconFile=app.ico
 UninstallDisplayIcon={app}\AlirewaVPN.exe
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=force
+[Tasks]
+Name: desktop; Description: "Desktop"
 [Files]
 Source: "..\dist\AlirewaVPN\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Source: "..\dist\webview2.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NoWebView
@@ -29,7 +32,7 @@ Source: "..\dist\webview2.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Che
 Type: filesandordirs; Name: "{app}\ui"
 [Icons]
 Name: "{autoprograms}\Alirewa VPN"; Filename: "{app}\AlirewaVPN.exe"
-Name: "{autodesktop}\Alirewa VPN"; Filename: "{app}\AlirewaVPN.exe"
+Name: "{autodesktop}\Alirewa VPN"; Filename: "{app}\AlirewaVPN.exe"; Tasks: desktop
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\alirewa"; ValueType: string; ValueData: "URL:Alirewa VPN"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\alirewa"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
@@ -37,7 +40,6 @@ Root: HKCU; Subkey: "Software\Classes\alirewa\shell\open\command"; ValueType: st
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "AlirewaVPN"; ValueType: none; Flags: uninsdeletevalue
 [Run]
 Filename: "{tmp}\webview2.exe"; Parameters: "/silent /install"; Check: NoWebView; StatusMsg: "Microsoft Edge WebView2..."
-Filename: "{app}\AlirewaVPN.exe"; Flags: nowait postinstall skipifsilent; Description: "Alirewa VPN"
 [Code]
 function NoWebView: Boolean;
 var v: String;

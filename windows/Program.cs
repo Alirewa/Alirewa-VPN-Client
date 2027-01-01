@@ -176,9 +176,10 @@ namespace Alirewa
             {
                 case "info":
                     if (a.ContainsKey("theme")) { var dark = Text_(a, "theme") != "light"; Dark(dark); web.DefaultBackgroundColor = BackColor = dark ? Color.FromArgb(21, 22, 23) : Color.FromArgb(244, 245, 245); return null; }
-                    var to = link; link = "";
+                    var to = link; link = ""; string first = null, chosen = Path.Combine(Program.Data, "first.json"); // what was chosen while installing, read once
+                    if (File.Exists(chosen)) { first = File.ReadAllText(chosen); File.Delete(chosen); }
                     using (var run = Registry.CurrentUser.OpenSubKey(Boot))
-                        return new Dictionary<string, object> { ["platform"] = "windows", ["version"] = Application.ProductVersion, ["core"] = "Xray " + File.ReadAllText(Path.Combine(Program.Here, "core", "version.txt")).Trim(), ["admin"] = Admin, ["resume"] = resume, ["link"] = to,
+                        return new Dictionary<string, object> { ["platform"] = "windows", ["version"] = Application.ProductVersion, ["core"] = "Xray " + File.ReadAllText(Path.Combine(Program.Here, "core", "version.txt")).Trim(), ["admin"] = Admin, ["resume"] = resume, ["link"] = to, ["first"] = first,
                             ["logFile"] = Engine.LogFile, ["dns"] = Servers(), ["lang"] = System.Globalization.CultureInfo.CurrentUICulture.Name, ["boot"] = run?.GetValue("AlirewaVPN") != null };
                 case "load": return File.Exists(Store) ? await Task.Run(() => { try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(Store), null, DataProtectionScope.CurrentUser)); } catch (CryptographicException) { return ""; } }) : "";
                 case "save":

@@ -42,12 +42,16 @@ jobs:
         run: |
           iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"; [[ -e $iscc ]] || choco install innosetup -y --no-progress
           "$iscc" windows/setup.iss
+          du -sb dist/AlirewaVPN | cut -f1 > dist/inner/size.txt
+          dotnet build setup -c Release -p:Version=$APP_VERSION && cp setup/bin/Release/net48/AlirewaVPN-setup.exe "dist/AlirewaVPN-$APP_VERSION-windows-setup.exe"
           cd dist && cp -r AlirewaVPN portable && touch portable/portable.txt && 7z a -bso0 "AlirewaVPN-$APP_VERSION-windows-portable.zip" ./portable/*
       - name: Installs and removes cleanly
         run: |
           MSYS_NO_PATHCONV=1 "dist/AlirewaVPN-$APP_VERSION-windows-setup.exe" /VERYSILENT /SUPPRESSMSGBOXES
           at="$LOCALAPPDATA/Programs/AlirewaVPN"; test -e "$at/AlirewaVPN.exe" && test -e "$at/core/xray.exe"
           MSYS_NO_PATHCONV=1 "$at/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES; sleep 4; test ! -e "$at/AlirewaVPN.exe"
+      - name: The window installs what was chosen
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/setup.ps1 "dist/AlirewaVPN-$APP_VERSION-windows-setup.exe" dist
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: "dist/*-windows-*", if-no-files-found: error }
       - uses: actions/upload-artifact@v4

@@ -58,7 +58,7 @@ test('the core accepts every config', { skip: !XRAY }, async () => {
   check('one', C.build({ ways: ways.slice(0, 1), settings: { iran: false }, mode: 'tun', ports }));
   check('phone', C.build({ ways, settings: {}, mode: 'tun', ports, phone: true, systemDns: ['192.168.1.1'] }));
   check('warp', C.build({ ways: C.warpWays(warp).map(x => x.outbound), settings: {}, mode: 'tun', ports }));
-  check('warp-inside', C.build({ ways: C.warpWays(warp, true).map(x => x.outbound), carrier: ways[0], settings: {}, mode: 'proxy', ports }));
+  check('warp-inside', C.build({ ways: C.warpWays(warp, ways.slice(0, 3)).map(x => x.outbound), through: C.warpWays(warp, ways.slice(0, 3)).map(x => x.through), settings: {}, mode: 'proxy', ports }));
   check('mozilla', C.build({ ways: [{ protocol: 'http', settings: { address: '127.0.0.1', port: 21811 } }], carrier: ways[1], moz: true, settings: {}, mode: 'tun', ports }));
   check('probe', C.buildProbe(ways, 21900));
 });

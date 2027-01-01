@@ -108,6 +108,7 @@ main { overflow-y: auto; overflow-x: clip; padding: calc(16px + env(safe-area-in
 .group { display: grid; gap: 8px; min-width: 0; } .group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding-inline: 4px; }
 .group h2 { font-size: 14px; font-weight: 500; color: var(--ink-2); }
 .link { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--accent); font-size: 14px; font-weight: 500; cursor: pointer; } .link:hover { background: var(--accent-soft); } .link:disabled { opacity: 0.55; cursor: default; }
+.link--in { display: inline; min-height: 0; padding: 0; font-size: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .radio { flex: none; width: 20px; height: 20px; border: 2px solid var(--ink-3); border-radius: 50%; } [aria-checked="true"] > .radio { border: 6px solid var(--accent); }
 .about { justify-items: center; gap: 2px; padding-block: 28px; text-align: center; } .about .mark { width: 56px; height: 40px; margin-block-end: 8px; } .about strong { font-size: 18px; font-weight: 600; }
 
