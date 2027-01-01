@@ -46,7 +46,7 @@ const planAll = () => S.plan?.data ? Core.planServers(S.plan.data).flatMap(s => 
 }) : [];
 const configAll = () => S.configs.map(c => ({ ...c, ...(Core.parseMany(c.text)[0] || {}), name: c.name, id: c.id })).filter(c => c.outbound);
 const list = (src = S.source) => src === 'plan' ? planAll() : src === 'configs' ? configAll() : [];
-const chosen = src => { const all = list(src), one = all.find(x => x.id === S.pick[src]); return one ? [one] : all.slice(0, 40); };
+const chosen = src => { const all = list(src), one = all.find(x => x.id === S.pick[src]); return one ? [one] : (src === 'plan' ? Core.narrow(all, set().way, set().road) : all).slice(0, 40); };
 const ended = () => S.plan?.data && !S.plan.data.active;
 const ready = () => S.source === 'plan' ? !!S.plan && !ended() : S.source === 'warp' ? true : S.source === 'mozilla' ? !!S.moz : S.configs.length > 0;
 function carrier() { // the one server of the plan that WARP or Mozilla travels in
@@ -286,6 +286,12 @@ function mozCard() {
   return `<section class="card">${m.quota ? `<progress max="${m.quota}" value="${m.quota - m.left}" aria-label="${L('حجم مصرف‌شده', 'Data used')}"></progress><div class="figures num"><div><b>${size(m.left)}</b><span class="small">${L('مانده از این ماه', 'left this month')}</span></div></div>` : `<p class="note">${L('وارد شده‌اید. بعد از اولین اتصال، حجم باقی‌مانده اینجا نمایش داده می‌شود.', 'Signed in. What is left this month shows after the first connection.')}</p>`}</section>
   <section class="card list">${insideRow('moz-inside', S.mozIn)}<button type="button" class="row" data-act="ask" data-what="moz-off"><span class="grow bad">${L('خروج از موزیلا', 'Sign out of Mozilla')}</span>${icon('out')}</button></section>`;
 }
+const WAYS = {
+  reality: () => L('شبیه باز کردن یک سایت معروف', 'Looks like a visit to a well-known site'), xreality: () => L('همان ظاهر، با درخواست‌های کوتاه', 'The same look, in short requests'),
+  xhttp: () => L('درخواست‌های معمولی وب', 'Ordinary web requests'), ws: () => L('از پشت کلودفلر هم رد می‌شود', 'Also passes through Cloudflare'),
+  hysteria: () => L('سریع، روی UDP', 'Fast, over UDP'), obfs: () => L('سریع و بدون ظاهر مشخص، روی UDP', 'Fast, without a recognizable shape, over UDP'), shadowsocks: () => L('سبک و ساده', 'Light and simple'),
+};
+const wayName = () => { const w = planAll().find(x => x.kind === set().way); return w ? `<bdi>${esc(w.name)}</bdi>` : L('خودکار', 'Automatic'); };
 const SCREENS = {
   home: () => `<div class="page page--home ${ready() ? '' : 'page--new'}"><header class="top brandbar">${MARK}<strong>Alirewa VPN</strong></header>${news ? `<button type="button" class="tile tile--news" data-act="open" data-url="${esc(news.url)}">${icon('down')}<span class="grow"><strong>${L('نسخهٔ جدید منتشر شده است', 'A new version is out')}</strong><span class="small num"><bdi>${esc(news.name)}</bdi></span></span>${icon('next', 'turn')}</button>` : ''}
     ${tunnel()}${phone() || !ready() ? '' : modes()}
@@ -313,13 +319,21 @@ const SCREENS = {
   },
   settings: () => `<div class="page">${head(L('تنظیمات', 'Settings'))}
     ${group(L('عمومی', 'General'), `<div class="card list">${go('set-general', 'settings', L('عمومی', 'General'), L('زبان، تم، اتصال خودکار', 'Language, theme, connect on start'))}${go('set-backup', 'copy', L('پشتیبان‌گیری', 'Backup'))}</div>`)}
-    ${group(L('شبکه', 'Network'), `<div class="card list">${go('set-connection', 'globe', L('اتصال', 'Connection'), phone() ? 'IPv6, MTU' : L('حالت، پورت پراکسی، IPv6', 'Mode, proxy port, IPv6'))}${go('set-routing', 'route', L('مسیریابی (Routing)', 'Routing'), L('سایت‌های ایرانی، تبلیغات، برنامه‌ها', 'Iranian sites, ads, apps').replace(phone() ? /$^/ : /، برنامه‌ها|, apps/, ''))}${go('set-dns', 'servers', 'DNS')}</div>`)}
-    ${group(L('اگر وصل نمی‌شود', 'If it does not connect'), `<div class="card list">${go('set-fragment', 'cut', L('فرگمنت (Fragment)', 'Fragment'))}${go('set-clean', 'cloud', L('آی‌پی تمیز کلودفلر', 'Clean Cloudflare IPs'))}${go('logs', 'logs', L('گزارش اتصال', 'Logs'))}</div>`)}
+    ${group(L('شبکه', 'Network'), `<div class="card list">${go('set-connection', 'globe', L('اتصال', 'Connection'), phone() ? L('روش اتصال، MTU', 'Method, MTU') : L('روش اتصال، حالت، پورت پراکسی', 'Method, mode, proxy port'))}${go('set-routing', 'route', L('مسیریابی (Routing)', 'Routing'), L('سایت‌های ایرانی، تبلیغات، برنامه‌ها', 'Iranian sites, ads, apps').replace(phone() ? /$^/ : /، برنامه‌ها|, apps/, ''))}${go('set-dns', 'servers', 'DNS')}</div>`)}
+    ${group(L('اگر وصل نمی‌شود', 'If it does not connect'), `<div class="card list">${go('set-ways', 'auto', L('روش اتصال', 'Connection method'), wayName())}${go('set-fragment', 'cut', L('فرگمنت (Fragment)', 'Fragment'))}${go('set-clean', 'cloud', L('آی‌پی تمیز کلودفلر', 'Clean Cloudflare IPs'))}${go('logs', 'logs', L('گزارش اتصال', 'Logs'))}</div>`)}
     <section class="card list">${go('about', 'info', L('دربارهٔ برنامه', 'About'), `<bdi class="num">${esc(info.version)}</bdi>`)}</section></div>`,
   'set-general': () => sub(L('عمومی', 'General'), `<section class="card list">${line(L('زبان', 'Language'), '', `<select data-act-change="lang" aria-label="${L('زبان', 'Language')}"><option value="fa" ${S.lang === 'fa' ? 'selected' : ''}>فارسی</option><option value="en" ${S.lang === 'en' ? 'selected' : ''}>English</option></select>`)}${line(L('تم روشن', 'Light theme'), '', sw(S.theme === 'light', 'theme', L('تم روشن', 'Light theme')))}</section>
     <section class="card list">${flip('auto', L('اتصال خودکار با باز شدن برنامه', 'Connect when the app opens'), '')}${phone() ? '' : line(L('باز شدن با ویندوز', 'Start with Windows'), '', sw(info.boot, 'boot', L('باز شدن با ویندوز', 'Start with Windows')))}</section>`),
   'set-backup': () => sub(L('پشتیبان‌گیری', 'Backup'), `<section class="card list"><button type="button" class="row" data-act="ask" data-what="backup">${icon('down')}<span class="grow"><strong>${L('گرفتن پشتیبان', 'Save a backup')}</strong><span class="small">${L('اشتراک، کانفیگ‌ها و تنظیمات در یک فایل', 'Subscription, configs and settings in one file')}</span></span></button><button type="button" class="row" data-act="restore">${icon('up')}<span class="grow"><strong>${L('بازگرداندن پشتیبان', 'Restore a backup')}</strong></span></button></section>`),
-  'set-connection': () => sub(L('اتصال', 'Connection'), `${phone() ? '' : modes()}<section class="card list">${flip('ipv6', 'IPv6', L('فقط اگر سرور شما هم IPv6 دارد', 'Only if your server has it too'))}
+  'set-ways'() {
+    const all = planAll(), s = set(), kinds = [...new Set(all.map(x => x.kind))], best = some => some.map(x => x.id).filter(id => S.ms[id] > 0).sort((a, b) => S.ms[a] - S.ms[b])[0] || some[0]?.id;
+    const row = (key, on, value, name, about, some) => `<button type="button" class="row" role="radio" aria-checked="${on}" data-act="way" data-key="${key}" data-value="${value}"><span class="grow"><strong>${name}</strong>${about ? `<span class="small">${about}</span>` : ''}</span>${some ? delay(best(some)) : ''}<span class="radio"></span></button>`;
+    const other = `<section class="card list">${go('accounts', 'user', L('WARP، موزیلا و کانفیگ شخصی', 'WARP, Mozilla and your own configs'), L('راه‌هایی جدا از سرور شما', 'Ways apart from your server'))}${go('set-fragment', 'cut', L('فرگمنت (Fragment)', 'Fragment'))}</section>`;
+    return sub(L('روش اتصال', 'Connection method'), !all.length ? `<section class="card"><p class="note">${L('پس از اضافه کردن اشتراک، روش‌ها اینجا نمایش داده می‌شوند.', 'Add a subscription to see its methods here.')}</p></section>${other}`
+      : group(L('روش', 'Method'), `<div class="card list" role="radiogroup">${row('way', !s.way || !kinds.includes(s.way), '', L('خودکار', 'Automatic'), L('همه را امتحان می‌کند و سریع‌ترین را نگه می‌دارد', 'Tries all of them and keeps the fastest'))}${kinds.map(k => row('way', s.way === k, k, `<bdi>${esc(all.find(x => x.kind === k).name)}</bdi>`, WAYS[k]?.() || '', all.filter(x => x.kind === k))).join('')}</div>`, `<button type="button" class="link" data-act="measure" ${busy ? 'disabled' : ''}>${icon(busy === 'measure' ? 'refresh' : 'gauge', busy === 'measure' ? 'spin' : '')}${L('تست پینگ', 'Test delay')}</button>`)
+      + (all.some(x => x.via) && all.some(x => !x.via) ? group(L('مسیر', 'Route'), `<div class="card list" role="radiogroup">${[['', L('هر دو', 'Both')], ['iran', L('از طریق ایران', 'Through Iran')], ['direct', L('مستقیم به خارج', 'Straight abroad')]].map(([k, name]) => row('road', s.road === k, k, name, '')).join('')}</div>`) : '') + other);
+  },
+  'set-connection': () => sub(L('اتصال', 'Connection'), `${phone() ? '' : modes()}<section class="card list">${go('set-ways', 'route', L('روش اتصال', 'Connection method'), wayName())}</section><section class="card list">${flip('ipv6', 'IPv6', L('فقط اگر سرور شما هم IPv6 دارد', 'Only if your server has it too'))}
     ${line('MTU', L('۱۲۸۰ تا ۱۵۰۰', '1280 to 1500'), `<input type="number" class="ltr" inputmode="numeric" min="1280" max="1500" value="${set().mtu}" data-set="mtu" aria-label="MTU">`)}</section>
     <section class="card list">${line(L('پورت پراکسی', 'Proxy port'), L('SOCKS و HTTP روی همین پورت', 'SOCKS and HTTP on the same port'), `<input type="number" class="ltr" inputmode="numeric" min="1024" max="65000" value="${set().port}" data-set="port" aria-label="${L('پورت پراکسی', 'Proxy port')}">`)}
     ${flip('lan', L('اشتراک با شبکهٔ خانه (LAN)', 'Share on the home network (LAN)'), L('فقط روی شبکهٔ امن روشن کنید', 'Only on a network you trust'))}</section>`),
@@ -398,6 +412,7 @@ const ACT = {
   paste: async (d, b) => { const text = await N.paste(), x = b.closest('form').elements.text; if (!text) return toast(L('چیزی کپی نشده است.', 'Nothing was copied.')); x.value = text.trim(); b.closest('form').requestSubmit(); },
   'warp-in': () => { S.warpVia = !S.warpVia; save(); draw(); }, 'moz-inside': () => { S.mozIn = !S.mozIn; save(); draw(); },
   'moz-in': async () => { busy = 'moz'; draw(); const go = await Core.mozSignIn(), answer = await N.signin({ url: go.url }); if (!answer) return; S.moz = await Core.mozFinish(N, go, answer); S.places = await Core.mozServers(N).catch(() => null); save(); },
+  way: async d => { S.set = { ...S.set, [d.key]: d.value }; S.source = 'plan'; S.pick.plan = 'auto'; save(); draw(); if (phase !== 'off') { await disconnect(); connect(); } },
   places: async () => { S.places = await Core.mozServers(N); save(); },
   subs: async () => { busy = 'subs'; draw(); for (const url of S.subs) await addConfigs(url); },
   theme: () => { S.theme = S.theme === 'light' ? 'dark' : 'light'; save(); draw(); N.info({ theme: S.theme }); }, boot: async () => { info.boot = await N.boot({ on: !info.boot }); draw(); },

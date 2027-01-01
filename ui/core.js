@@ -59,6 +59,12 @@ const Core = (() => {
     return c && { id: `${s.id}/${l.key}${s.links.findIndex(x => x.key === l.key) === i ? '' : '/' + i}`, country: abroad || s.country, via: !!abroad, kind: l.key, name: KINDS[l.key] || c.name, outbound: c.outbound, group: s.id };
   }).filter(Boolean));
 
+  // The servers of one way (Reality, XHTTP, ...) and one road (through Iran or direct). Never an empty list.
+  const narrow = (all, way, road) => {
+    const some = all.filter(x => (!way || x.kind === way) && (!road || x.via === (road === 'iran')));
+    return some.length ? some : all;
+  };
+
   const planLeft = data => ({
     data: data.quota ? Math.max(0, data.quota - data.used) : null,
     part: data.quota ? Math.min(1, data.used / data.quota) : 0,
@@ -67,7 +73,7 @@ const Core = (() => {
 
   /* ---------- links people have ---------- */
 
-  const KINDS = { reality: 'Reality', ws: 'WebSocket', xhttp: 'XHTTP', hysteria: 'Hysteria2', shadowsocks: 'Shadowsocks', wireguard: 'WireGuard' };
+  const KINDS = { reality: 'Reality', ws: 'WebSocket', xhttp: 'XHTTP', hysteria: 'Hysteria2', shadowsocks: 'Shadowsocks', wireguard: 'WireGuard', obfs: 'Hysteria2 Hidden', xreality: 'XHTTP Reality' };
 
   function stream(q, host) {
     const net = { tcp: 'raw', raw: 'raw', '': 'raw', h2: 'xhttp', http: 'xhttp', splithttp: 'xhttp', kcp: 'mkcp' }[q.type || ''] || q.type;
@@ -179,7 +185,7 @@ const Core = (() => {
 
   const DNS = { cloudflare: 'https://1.1.1.1/dns-query', google: 'https://8.8.8.8/dns-query', adguard: 'https://94.140.14.14/dns-query', quad9: 'https://9.9.9.9/dns-query' };
   const PRIVATE = ['0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.168.0.0/16', '224.0.0.0/3', '::1/128', 'fc00::/7', 'fe80::/10', 'ff00::/8'];
-  const SETTINGS = { mode: 'proxy', iran: true, ads: false, split: false, lan: false, port: 10808, dns: 'cloudflare', mtu: 1400, ipv6: false, direct: '', apps: [], appsMode: 'all', auto: false, boot: false };
+  const SETTINGS = { mode: 'proxy', iran: true, ads: false, split: false, lan: false, port: 10808, dns: 'cloudflare', mtu: 1400, ipv6: false, direct: '', apps: [], appsMode: 'all', auto: false, boot: false, way: '', road: '' };
 
   // ways: [{tag-less outbound}]; the fastest living one is used when there are several.
   // carrier: an outbound everything else travels through (WARP or Mozilla inside the plan).
@@ -380,6 +386,6 @@ const Core = (() => {
 
   const newer = (a, b) => { const n = v => v.replace(/^v/, '').split('.').map(Number), x = n(a), y = n(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 
-  return { GB, KINDS, SETTINGS, DNS, MOZ, b64, unb64, readCode, askPanel, planServers, planLeft, parseLink, parseMany, addressOf, withAddress, webHost, isIp, resolve, build, buildProbe, readVars, x25519, warpRegister, warpWays, mozSignIn, mozFinish, mozFresh, mozPass, mozServers, scanClean, cloudflareIps, newer };
+  return { GB, KINDS, SETTINGS, DNS, MOZ, b64, unb64, readCode, askPanel, planServers, narrow, planLeft, parseLink, parseMany, addressOf, withAddress, webHost, isIp, resolve, build, buildProbe, readVars, x25519, warpRegister, warpWays, mozSignIn, mozFinish, mozFresh, mozPass, mozServers, scanClean, cloudflareIps, newer };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

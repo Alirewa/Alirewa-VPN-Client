@@ -6,6 +6,7 @@ const ID = 'b831381d-6324-4d53-ad4f-8cda48b30811', KEY = C.b64(new Uint8Array(32
 const link = { reality: `vless://${ID}@example.com:2053?encryption=none&flow=xtls-rprx-vision&type=tcp&security=reality&sni=www.samsung.com&fp=chrome&pbk=${'A'.repeat(43)}&sid=0a1b#One`,
   xhttp: `vless://${ID}@104.16.1.1:2096?encryption=none&type=xhttp&mode=auto&security=tls&sni=a.example.com&fp=chrome&host=a.example.com&path=%2Fabc-x#Two`,
   ws: `vless://${ID}@[2606:4700::1]:2096?encryption=none&type=ws&security=tls&sni=a.example.com&host=a.example.com&path=%2Fabc%3Fed%3D2048#Three`,
+  xreality: `vless://${ID}@example.com:2052?encryption=none&type=xhttp&mode=auto&path=%2Fabc&security=reality&sni=www.samsung.com&fp=chrome&pbk=${'A'.repeat(43)}&sid=0a1b#OneB`,
   hy: `hysteria2://${ID}@1.2.3.4:2055/?sni=alirewa.local&insecure=1&pinSHA256=${'AB:'.repeat(31)}AB#Four`, hyobfs: 'hy2://pw@1.2.3.4:443?obfs=salamander&obfs-password=x#h',
   ss: `ss://${encodeURIComponent('2022-blake3-aes-128-gcm')}:${encodeURIComponent('AAAAAAAAAAAAAAAAAAAAAA==:AAAAAAAAAAAAAAAAAAAAAA==')}@1.2.3.4:2054#Five`, ssOld: `ss://${btoa('aes-256-gcm:pa:ss')}@1.2.3.4:8388#Six`,
   trojan: 'trojan://pw@example.com:443?type=grpc&serviceName=g#Seven', vmess: 'vmess://' + btoa(JSON.stringify({ v: 2, ps: 'Eight', add: 'example.com', port: '443', id: ID, net: 'ws', path: '/p', host: 'h.com', tls: 'tls' })),
@@ -76,4 +77,10 @@ test('traffic goes through the fastest living way', { skip: !XRAY }, async t => 
   assert.equal(await until(get), 'hello');
   const v = await until(async () => { const x = C.readVars(await (await fetch(`http://127.0.0.1:${ports.metrics}/debug/vars`)).text()); if (!x.ways[1]) throw new Error('not measured yet'); return x; });
   assert.equal(v.best, 1); assert.ok(!(v.ways[0] > 0)); assert.ok(v.down > 0);
+});
+
+test('a chosen method and route narrow the list, and never to nothing', () => {
+  const all = [{ kind: 'reality', via: true }, { kind: 'obfs', via: false }, { kind: 'reality', via: false }];
+  assert.equal(C.narrow(all, '', '').length, 3); assert.deepEqual(C.narrow(all, 'reality', 'direct'), [all[2]]); assert.deepEqual(C.narrow(all, '', 'iran'), [all[0]]);
+  assert.equal(C.narrow(all, 'obfs', 'iran').length, 3);
 });
